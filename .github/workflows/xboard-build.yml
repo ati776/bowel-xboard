@@ -43,7 +43,7 @@ jobs:
       - name: Build
         env:
           XBOARD_PANEL: ${{ inputs.panel }}
-        run: ./scripts/build-xboard.sh windows/amd64 "$XBOARD_PANEL"
+        run: ./scripts/build-xboard.sh windows/amd64 "$XBOARD_PANEL" -skip-installer
 
       - uses: actions/upload-artifact@v7
         with:
@@ -51,8 +51,6 @@ jobs:
           if-no-files-found: error
           path: |
             build/windows-amd64/大水牛Pro.exe
-            build/windows-amd64/bowel-setup-*.exe
-            build/windows-amd64/install.ps1
 
   android:
     runs-on: ubuntu-latest
@@ -96,19 +94,6 @@ jobs:
           done
           for f in build/android/bowel-*.aab; do
             cp "$f" "out/android/$(basename "$f" .aab)-arm64.aab"
-          done
-
-      - name: Build armv7
-        env:
-          XBOARD_PANEL: ${{ inputs.panel }}
-        run: |
-          ./scripts/build-xboard.sh android/arm "$XBOARD_PANEL"
-          mkdir -p out/android
-          for f in build/android/bowel-*.apk; do
-            cp "$f" "out/android/$(basename "$f" .apk)-armv7.apk"
-          done
-          for f in build/android/bowel-*.aab; do
-            cp "$f" "out/android/$(basename "$f" .aab)-armv7.aab"
           done
 
       - uses: actions/upload-artifact@v7
