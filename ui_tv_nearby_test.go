@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -11,66 +10,25 @@ import (
 	"github.com/oboo/moho/internal/nearby"
 )
 
-// tvNearbyUI is the fixture on 设置 with two 大水牛Pro found nearby.
-func tvNearbyUI() *UI {
-	u := fixtureUI()
-	u.page.Set("settings")
-	tvNearFake(u, []nearby.Device{
-		{ID: "mac", Name: "oboo 的 MacBook", Kind: nearby.KindMac, Addr: "192.168.1.23:7901"},
-		{ID: "ph", Name: "Pixel 9", Kind: nearby.KindAndroid, Addr: "192.168.1.31:7901"},
-	})
-	return u
-}
-
-// tvNearFake has u's search over, having found found: the state is
-// ui_nearby.go's, written only here (tvNearFound reads it).
-func tvNearFake(u *UI, found []nearby.Device) {
-	u.near.searched = true
-	u.near.found.Set(found)
-}
-
 // tvNearOffer has k waiting here, as an offer sent by another 大水牛Pro.
 func tvNearOffer(u *UI, k nearbyAsk) {
 	u.near.ask.Set(&k)
 }
 
-// TestTVNearby: 设置 lists the 大水牛Pro found, each a row to send to, and
-// the code to send here opens and closes by remote, the focus back on
-// its row.
-func TestTVNearby(t *testing.T) {
+// TestTVNearbyRemoved: the TV's 设置 no longer lists 附近的 大水牛Pro, so its
+// search, rows and code to send here are gone there.
+func TestTVNearbyRemoved(t *testing.T) {
 	asTV(t)
 	tvRemote.Store(true)
 	t.Cleanup(func() { tvRemote.Store(false) })
-	u := tvNearbyUI()
+	u := fixtureUI()
+	u.page.Set("settings")
 	tt := ui.NewTester(u.view, 960, 540)
 	tt.Advance(time.Second)
-	for _, s := range []string{"附近的 大水牛Pro", "oboo 的 MacBook", "Pixel 9", "重新搜索", "扫码发给这台电视", "这台电视的名字"} {
-		if !tt.HasText(s) {
-			t.Errorf("no %q in %q", s, tt.Texts())
+	for _, s := range []string{"附近的 大水牛Pro", "重新搜索", "扫码发给这台电视", "这台电视的名字"} {
+		if tt.HasText(s) {
+			t.Errorf("TV settings still shows %q", s)
 		}
-	}
-	// Down the page to the code's row.
-	got := ""
-	for i := 0; i < 20 && !strings.HasPrefix(got, "扫码发给这台电视"); i++ {
-		got = tvWalk(tt, ui.KeyDown)[0]
-	}
-	if !strings.HasPrefix(got, "扫码发给这台电视") {
-		t.Fatalf("no row for the code by remote: on %q", got)
-	}
-	shot(t, tt, "tvn-nearby")
-	tt.Key(0, ui.KeyEnter)
-	tvSettle(tt)
-	if !u.tvs().nearCode.Peek() || tvFocused(tt) != "关闭" {
-		t.Fatalf("code not open with the focus on 关闭: open %v, on %q", u.tvs().nearCode.Peek(), tvFocused(tt))
-	}
-	shot(t, tt, "tvn-nearby-code")
-	tt.Key(0, ui.KeyEscape)
-	tvSettle(tt)
-	if u.tvs().nearCode.Peek() {
-		t.Fatal("back left the code open")
-	}
-	if got := tvFocused(tt); !strings.HasPrefix(got, "扫码发给这台电视") {
-		t.Fatalf("closed with the focus on %q, want its row", got)
 	}
 	noUntracked(t, tt)
 }

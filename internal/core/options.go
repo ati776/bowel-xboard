@@ -260,6 +260,7 @@ var DefaultOptions = Options{
 	SniffParsePureIP:     true,
 	SniffSkip:            []string{"+.push.apple.com", "dlg.io.mi.com"},
 
+	GeoAutoUpdate:     true,
 	GeoUpdateInterval: 24,
 	// A CDN reachable without a proxy, for the first download.
 	GeoIPURL:   "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip-lite.dat",

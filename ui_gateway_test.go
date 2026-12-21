@@ -150,7 +150,7 @@ func TestSettingsGatewayLanguages(t *testing.T) {
 			continue
 		}
 		for _, txt := range tt.Texts() {
-			if strings.ContainsFunc(txt, func(r rune) bool { return r >= 0x4e00 && r <= 0x9fff }) &&
+			if strings.ContainsFunc(strings.ReplaceAll(txt, productName, ""), func(r rune) bool { return r >= 0x4e00 && r <= 0x9fff }) &&
 				!slices.Contains(slices.Collect(maps.Values(i18n.Names)), txt) {
 				t.Errorf("English shows %q", txt)
 			}

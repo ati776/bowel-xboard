@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -13,54 +14,27 @@ import (
 	"github.com/oboo/moho/internal/settings"
 )
 
-// TestNearbyPage: 附近的 大水牛Pro lists who was found with a way to send to
-// each, takes an address, shows the code a phone scans to send here, and
-// the name.
+// TestNearbyPage: 附近的 大水牛Pro is no longer a settings section: its rows
+// are not shown and no group lists it.
 func TestNearbyPage(t *testing.T) {
 	defer i18n.Set("zh")
-	srv := &nearby.Server{Self: func() nearby.Device { return nearby.Device{ID: "me", Name: "Mac"} }}
-	if _, err := srv.Start(0); err != nil {
-		t.Fatal(err)
-	}
-	nearbyHere.mu.Lock()
-	nearbyHere.srv = srv
-	nearbyHere.mu.Unlock()
-	defer func() {
-		nearbyHere.mu.Lock()
-		nearbyHere.srv = nil
-		nearbyHere.mu.Unlock()
-		srv.Close()
-	}()
 	for _, lang := range i18n.Languages {
 		i18n.Set(lang)
+		if sectionByID("nearby").id != "" {
+			t.Errorf("%s: nearby is still a settings section", lang)
+		}
+		for _, g := range settingsGroups {
+			if slices.Contains(g.ids, "nearby") {
+				t.Errorf("%s: group %s still lists nearby", lang, g.ids)
+			}
+		}
 		u := snapUI()
-		u.near.searched = true
-		u.near.found.Set([]nearby.Device{
-			{ID: "tv", Name: "客厅电视", Kind: nearby.KindTV, Addr: "192.168.1.23:7901"},
-			{ID: "ph", Name: "Pixel 9", Kind: nearby.KindAndroid, Addr: "192.168.1.31:7901"},
-		})
 		tt := ui.NewTesterWith(u.settingsView, 760, 900, ui.TesterOptions{})
 		tt.Advance(time.Second)
-		if err := tt.Click(i18n.T("附近的 大水牛Pro", "Nearby")); err != nil {
-			t.Fatal(err)
-		}
-		tt.Frame()
-		for _, w := range []string{
-			"客厅电视", "Pixel 9", "Android TV · 192.168.1.23:7901",
-			i18n.T("发送配置", "Send configuration"), i18n.T("直接输入地址", "Send to an address"),
-			i18n.T("用装了 大水牛Pro 的手机扫码", "Scan with a phone that has 大水牛Pro"), i18n.T("这台电脑的名字", "This computer's name"),
-		} {
-			if !tt.HasText(w) {
-				t.Errorf("%s: the page lacks %q: %q", lang, w, tt.Texts())
+		for _, w := range []string{i18n.T("附近的 大水牛Pro", "Nearby 大水牛Pro"), i18n.T("重新搜索", "Search again"), i18n.T("这台电脑的名字", "This computer's name")} {
+			if tt.HasText(w) {
+				t.Errorf("%s: settings still shows %q", lang, w)
 			}
-		}
-		if nearbyLink() != "" {
-			if _, ok := tt.AccessByRole(ui.RoleImage, i18n.T("二维码", "QR code")); !ok {
-				t.Errorf("%s: no code to scan", lang)
-			}
-		}
-		if lang == "zh" || lang == "en" {
-			shot(t, tt, "settings-nearby-"+lang)
 		}
 		noUntracked(t, tt)
 	}

@@ -16,6 +16,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -941,6 +942,10 @@ func (u *UI) flowButtons(p *pal, l flowHeadLook) {
 		if l.imported {
 			return
 		}
+		busyButton(p, i18n.T("更新订阅", "Update subscription"), i18n.T("更新中…", "Updating…"), ctlPlain, ctlM, u.subUpd.Get).Key("sub-update").OnClick(u.updateSubscription)
+		ui.Show(func() bool { return u.subMsg.Get() != "" }, func() {
+			ui.Text(func() string { return u.subMsg.Get() }).Style(s.FontSize(textMeta), s.TextColor(p.mute), s.NoWrap(true))
+		})
 		b := ui.ButtonBase().Key("policy").Label(i18n.T("节点策略", "Node strategy") + " " + l.label).Tooltip(i18n.T("换策略", "Change the strategy")).OnClick(func() { u.openDrawer(l.rid) })
 		col := ctlFrame(b, p, ctlPlain, ctlM)
 		b.Children(func() {
@@ -949,6 +954,41 @@ func (u *UI) flowButtons(p *pal, l flowHeadLook) {
 			chevron(p.ink2, false)
 		})
 	}
+}
+
+// updateSubscription reads the subscriptions again by hand: the saved
+// Xboard account signs in so its link is fetched anew, and the other
+// enabled subscriptions download again. Beside the button it says whether
+// anything came back different.
+func (u *UI) updateSubscription() {
+	if u.sample || u.app == nil || u.subUpd.Peek() {
+		return
+	}
+	u.subUpd.Set(true)
+	u.subMsg.Set("")
+	go func() {
+		ctx, cancel := context.WithTimeout(bg(), 2*time.Minute)
+		defer cancel()
+		changed, err := u.app.refreshSubscriptions(ctx)
+		done := func() {
+			u.subUpd.Set(false)
+			if err != nil && !changed {
+				u.subMsg.Set("")
+				u.toasts.Update(func(m []string) []string { return append(m, err.Error()) })
+				return
+			}
+			if changed {
+				u.subMsg.Set(i18n.T("已更新", "Updated"))
+			} else {
+				u.subMsg.Set(i18n.T("无更新", "No update"))
+			}
+		}
+		if u.win != nil {
+			u.win.Update(done)
+		} else {
+			done()
+		}
+	}()
 }
 
 // setMode asks the app for mode m, unless it is the one in use.
@@ -1832,7 +1872,14 @@ func modesWord() string { return i18n.T("模式", "Mode") }
 func (u *UI) modeNormal(p *pal, box ui.Rect) {
 	u.choiceCell(p, func() { boardKicker(p, "mode", modesWord(), false) },
 		func() { u.takeModes(p, choiceSize(p, box.W, modeWord("rule"), modeWord("global"), modeWord("direct"))) },
-		func() (string, bool) { return u.modeSay(), false }, nil)
+		func() (string, bool) { return u.modeSay(), false },
+		func() {
+			ui.Show(func() bool { return u.snap.Get().SubscriptionDate != "" }, func() {
+				ui.Text(func() string {
+					return fmt.Sprintf(i18n.T("订阅日期：%s", "Subscription date: %s"), u.snap.Get().SubscriptionDate)
+				}).Style(s.FontSize(textMeta), s.TextColor(p.mute), s.NoWrap(true))
+			})
+		})
 }
 
 // modeCompact is 模式 squeezed.

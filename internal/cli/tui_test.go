@@ -249,7 +249,7 @@ func TestTUISettingTextsCoverEditableSettings(t *testing.T) {
 	// the tool and cannot import the app package.
 	notEditable := map[string]bool{
 		"mcpPolicy": true, "rules": true, "mode": true, "systemProxy": true,
-		"tun": true, "paused": true, "importedRouting": true,
+		"tun": true, "paused": true, "importedRouting": true, "geoAutoUpdateDone": true,
 	}
 	want := map[string]bool{}
 	for _, key := range keys {

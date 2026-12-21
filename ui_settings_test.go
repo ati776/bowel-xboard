@@ -319,7 +319,7 @@ func TestSettingsSections(t *testing.T) {
 				}
 			}
 			for _, txt := range tt.Texts() {
-				if lang == "en" && strings.ContainsFunc(txt, func(r rune) bool { return r >= 0x4e00 && r <= 0x9fff }) &&
+				if lang == "en" && strings.ContainsFunc(strings.ReplaceAll(txt, productName, ""), func(r rune) bool { return r >= 0x4e00 && r <= 0x9fff }) &&
 					!slices.Contains(slices.Collect(maps.Values(i18n.Names)), txt) {
 					t.Errorf("%s in English shows %q", sec.id, txt)
 				}

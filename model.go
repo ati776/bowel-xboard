@@ -45,8 +45,11 @@ type Snapshot struct {
 	More []*Issue `json:"more,omitempty"`
 	Core Core     `json:"core"`
 	// Mode is "rule", "global" or "direct".
-	Mode     string   `json:"mode"`
-	Takeover Takeover `json:"takeover"`
+	Mode string `json:"mode"`
+	// SubscriptionDate is the update date the subscription lists, for
+	// example 2026年12月21日; "" when it lists none.
+	SubscriptionDate string   `json:"subscriptionDate,omitempty"`
+	Takeover         Takeover `json:"takeover"`
 	// Devices are the other devices that use the gateway.
 	Devices   []DeviceView   `json:"devices,omitempty"`
 	Routes    []RouteView    `json:"routes"`

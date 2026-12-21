@@ -17,7 +17,7 @@ import "regexp"
 // splits exclude-filter on. Subscriptions write in either script, so
 // both are here. Real nodes are named for where they exit; the
 // words here don't name a place.
-const InfoPattern = `剩[余餘]流量|流量剩[余餘]|已用流量|[总總]流量|套餐到期|到期[时時][间間]|[过過]期[时時][间間]|有效期|下次重置|重置剩[余餘]|流量重置|官[网網]|官方[网網]站|最新[网網]址|[备備]用[网網]址|[发發][布佈][页頁]|(?i:traffic|expire|remaining)\s*[:：]`
+const InfoPattern = `更新日期|剩[余餘]流量|流量剩[余餘]|已用流量|[总總]流量|套餐到期|到期[时時][间間]|[过過]期[时時][间間]|有效期|下次重置|重置剩[余餘]|流量重置|官[网網]|官方[网網]站|最新[网網]址|[备備]用[网網]址|[发發][布佈][页頁]|(?i:traffic|expire|remaining)\s*[:：]`
 
 var infoName = regexp.MustCompile(InfoPattern)
 
@@ -30,3 +30,6 @@ var siteNames = []*regexp.Regexp{
 
 // IsInfo says whether a node name is one of those InfoPattern describes.
 func IsInfo(name string) bool { return infoName.MatchString(name) }
+
+// updateDate is the 更新日期 entry some subscriptions put at their end.
+var updateDate = regexp.MustCompile(`更新日期\s*[:：]\s*(\d{4})[-/.]?(\d{2})[-/.]?(\d{2})`)

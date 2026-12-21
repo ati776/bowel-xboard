@@ -259,7 +259,7 @@ func onTablet(t *testing.T) {
 // download from; the modes and what always connects directly.
 func TestControlCellsKeepAll(t *testing.T) {
 	for id, want := range map[string][]string{
-		"takeover": {"系统代理", "TUN", "本地端口", "局域网共享", "局域网", "开发工具"},
+		"takeover": {"系统代理", "TUN", "本地端口", "局域网共享", "局域网", "禁用 STUN"},
 		"mode":     {"规则", "全局", "直连", "始终直连", "自动放行开发者网络"},
 	} {
 		u := fixtureUI()

@@ -275,7 +275,6 @@ func (u *UI) tvSettings(p *pal) {
 			func() bool { return u.snap.Get().Takeover.Lan }, func() bool { return false },
 			func(on bool) error { return u.app.setLan(on) })
 		u.tvLook(p) // ui_tv_look.go
-		u.tvNearby(p)
 		// Every other option, in the TV's own pages (ui_tv_settings.go).
 		u.tvFullLink(p, i18n.T("全部设置", "All settings"))
 		tvSection(p, i18n.T("关于", "About"))

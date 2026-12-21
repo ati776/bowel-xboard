@@ -37,6 +37,10 @@ type Settings struct {
 	// LargeText enlarges this machine's text: to 125% on a desktop, to 大字
 	// on a TV.
 	LargeText bool `json:"largeText"`
+	// GeoAutoUpdateDone records that GeoData auto-update was turned on
+	// once for settings written before it was on by default, so turning
+	// it off later stays off; it travels with the setting.
+	GeoAutoUpdateDone bool `json:"geoAutoUpdateDone,omitempty"`
 	// SkinStill holds what moves in a skin still: falling snow, lights
 	// that twinkle, a cursor that blinks. Moving, a skin paints the window
 	// again many times a second while it is in use, which some machines
@@ -430,6 +434,10 @@ func Decode(b []byte) (Settings, error) {
 	}
 	if s.LogLevel == "" {
 		s.LogLevel = Defaults.LogLevel
+	}
+	if !s.GeoAutoUpdateDone {
+		s.GeoAutoUpdate = true
+		s.GeoAutoUpdateDone = true
 	}
 	s.Options.Fill()
 	return s, err

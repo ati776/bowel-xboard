@@ -10,6 +10,7 @@ package main
 // provider it made, so an expired link or a changed one keeps working.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log"
@@ -124,9 +125,9 @@ func (a *App) xboardApply(ctx context.Context, acct xboard.Account, addIfMissing
 				if err := a.setProviderSource(ctx, acct.ProviderID, acct.SubscribeURL); err != nil {
 					return "", err
 				}
-			} else if _, err := a.providers.Update(ctx, a.http, acct.ProviderID); err != nil {
+			} else if _, diff, err := a.providers.UpdateChanged(ctx, a.http, acct.ProviderID); err != nil {
 				return "", err
-			} else {
+			} else if diff {
 				if err := a.applyConfig(); err != nil {
 					return "", err
 				}
@@ -169,6 +170,76 @@ func (a *App) xboardRefresh(ctx context.Context) error {
 	}
 	_, err := a.xboardSignIn(ctx, acct.PanelURL, acct.Email, acct.Password, true)
 	return err
+}
+
+// subscriptionState is what a manual update compares: the link and the
+// downloaded content of an enabled subscription.
+type subscriptionState struct {
+	source  string
+	content []byte
+}
+
+func (a *App) subscriptionStates() map[string]subscriptionState {
+	states := map[string]subscriptionState{}
+	for _, p := range a.providers.List() {
+		if p.Kind != provider.Subscription || !p.Enabled {
+			continue
+		}
+		content, _ := a.providers.Content(p.ID)
+		states[p.ID] = subscriptionState{source: p.Source, content: content}
+	}
+	return states
+}
+
+// refreshSubscriptions signs in to the saved Xboard account again, so its
+// subscription link is fetched anew, and updates every other enabled
+// subscription. It reports whether anything changed: the link or the
+// content of a subscription.
+func (a *App) refreshSubscriptions(ctx context.Context) (bool, error) {
+	before := a.subscriptionStates()
+	xboardID := ""
+	var firstErr error
+	if acct, ok := a.xboardAccount(); ok && acct.Password != "" && acct.PanelURL != "" {
+		if err := a.xboardRefresh(ctx); err != nil {
+			firstErr = err
+		} else if cur, ok := a.xboardAccount(); ok {
+			xboardID = cur.ProviderID
+		}
+	}
+	var otherChanged []string
+	for _, p := range a.providers.List() {
+		if p.Kind != provider.Subscription || !p.Enabled || p.ID == xboardID {
+			continue
+		}
+		_, diff, err := a.providers.UpdateChanged(ctx, a.http, p.ID)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if diff {
+			otherChanged = append(otherChanged, p.ID)
+		}
+	}
+	if len(otherChanged) > 0 {
+		if err := a.applyConfig(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+		for _, id := range otherChanged {
+			go a.healthCheck(id)
+		}
+	}
+	after := a.subscriptionStates()
+	changed := len(before) != len(after)
+	for id, was := range before {
+		now, ok := after[id]
+		if !ok || now.source != was.source || !bytes.Equal(now.content, was.content) {
+			changed = true
+		}
+	}
+	a.emit()
+	return changed, firstErr
 }
 
 // xboardLogout forgets the account and removes the provider it made.

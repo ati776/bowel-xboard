@@ -434,9 +434,6 @@ func (u *UI) settingsPane(p *pal, page bool) {
 					}
 					return u.settingsSection().name()
 				}), p).Style(style.FontSize(titleSize), style.FontWeight(600), style.TextColor(p.ink), style.Grow(1))
-				if !page {
-					ui.Show(func() bool { return u.settingsSection().id == "nearby" && !u.searchingNow() }, func() { u.nearbyNetChip(p) })
-				}
 				ui.Show(func() bool { return u.pending("settings") }, func() {
 					shimmer(ui.Text(i18n.T("正在应用…", "Applying…")).Style(style.FontSize(textMeta), style.FontWeight(500), style.TextColor(p.mute)), true, p)
 				})
@@ -527,8 +524,6 @@ func init() {
 		{"geo", "GeoData", "GeoData", icon(`<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>`), (*UI).geoSection},
 		{"controller", "外部控制", "Controller", icon(`<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>`), (*UI).controllerSection},
 		{"mcp", "MCP", "MCP", icon(`<path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M9 13v2M15 13v2"/>`), (*UI).mcpSection},
-		{"nearby", "附近的 大水牛Pro", "Nearby", icon(`<circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>`), (*UI).nearbySection},
-		{"backup", "备份与恢复", "Backup & restore", icon(`<path d="M7 18a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.6-1.5A4 4 0 0 1 18 18"/><path d="M12 19v-6"/><path d="m9 15 3-3 3 3"/>`), (*UI).backupSection},
 		{"about", "关于", "About", icon(`<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>`), (*UI).aboutSection},
 	}
 	// The sections in the groups' order (settingsGroups): every one is
@@ -565,7 +560,7 @@ var settingsGroups = []struct {
 	ids    []string
 }{
 	{"常用", "Common", []string{"phone", "general", "look", "tun", "inbound", "dns"}},
-	{"设备与数据", "Devices & data", []string{"nearby", "devnet", "tailnet", "backup"}}, // tailnet: Android's alone (ui_tailnet.go)
+	{"设备与数据", "Devices & data", []string{"devnet", "tailnet"}}, // tailnet: Android's alone (ui_tailnet.go)
 	{"高级", "Advanced", []string{"core", "sniffer", "geo", "controller", "mcp"}},
 	{"", "", []string{"about"}},
 }

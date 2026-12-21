@@ -3603,6 +3603,11 @@ func (a *App) snapshot() Snapshot {
 		v.NamesUnresolved = namesUnresolved(snap.Nodes, p.ID)
 		v.DNSSilent = v.NamesUnresolved && a.dnsSilent(snap.Nodes, p.ID)
 		snap.Providers = append(snap.Providers, v)
+		if snap.SubscriptionDate == "" && p.Kind == provider.Subscription && p.Enabled {
+			if data, err := a.providers.Content(p.ID); err == nil {
+				snap.SubscriptionDate = provider.SubscriptionDate(data)
+			}
+		}
 	}
 
 	// The one light, and the news line.

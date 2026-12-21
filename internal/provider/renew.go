@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -193,4 +194,42 @@ func allNames(data []byte) []string {
 		}
 	}
 	return out
+}
+
+// SubscriptionDate is the date a subscription says it was updated: the
+// 「更新日期:20261221」 entry some list at the end. "" when it says none.
+func SubscriptionDate(data []byte) string {
+	const dateLayout = "20060102"
+	found := ""
+	scan := func(text string) {
+		if m := updateDate.FindStringSubmatch(text); len(m) > 0 {
+			found = m[0]
+		}
+	}
+	for _, name := range allNames(data) {
+		scan(name)
+	}
+	if found == "" {
+		text := strings.TrimSpace(string(data))
+		if !strings.Contains(text, "://") {
+			if b := decodeB64(text); b != nil {
+				text = string(b)
+			}
+		}
+		for _, m := range updateDate.FindAllString(text, -1) {
+			found = m // the last the list names
+		}
+	}
+	if found == "" {
+		return ""
+	}
+	m := updateDate.FindStringSubmatch(found)
+	y, _ := strconv.Atoi(m[1])
+	mo, _ := strconv.Atoi(m[2])
+	d, _ := strconv.Atoi(m[3])
+	t := time.Date(y, time.Month(mo), d, 0, 0, 0, 0, time.UTC)
+	if t.Year() != y || int(t.Month()) != mo || t.Day() != d || t.Format(dateLayout) != m[1]+m[2]+m[3] {
+		return ""
+	}
+	return fmt.Sprintf("%d年%d月%d日", y, mo, d)
 }

@@ -51,7 +51,7 @@ func TestFormFieldShots(t *testing.T) {
 		{"providers", func() *UI { return providersUIFixture(t) }, main, 1060, 760},
 		{"setup", func() *UI { return setupFixture(t) }, main, 1060, 760},
 	}
-	for _, sec := range []string{"general", "inbound", "dns", "tun", "backup"} {
+	for _, sec := range []string{"general", "inbound", "dns", "tun"} {
 		pages = append(pages, page{"settings-" + sec, func() *UI { u := fixtureUI(); u.set.section.Set(sec); return u }, set, 760, 760})
 	}
 	for _, sk := range []struct {

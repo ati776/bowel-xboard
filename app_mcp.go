@@ -737,7 +737,7 @@ func editable(s settings.Settings) []string {
 	return keys
 }
 
-var notEditable = []string{"mcpPolicy", "rules", "mode", "systemProxy", "tun", "paused", "importedRouting"}
+var notEditable = []string{"mcpPolicy", "rules", "mode", "systemProxy", "tun", "paused", "importedRouting", "geoAutoUpdateDone"}
 
 // parseTarget reads a host, URL, domain pattern or IP into a rule of kind
 // ("" guesses) for route.

@@ -51,8 +51,12 @@ type UI struct {
 	lockAsk *ui.Signal[string]
 	// panelCopied is when the panel last copied the terminal proxy command.
 	panelCopied time.Time
-	app         *App
-	win         *mygo.Window
+	// subUpd is a manual subscription update running; subMsg says 已更新
+	// or 无更新 beside the button once it ends.
+	subUpd *ui.Signal[bool]
+	subMsg *ui.Signal[string]
+	app    *App
+	win    *mygo.Window
 	// closes counts the windows ⌘W or Escape put away (hideWindow, closeWin), for the
 	// tests, which have none.
 	closes int
@@ -121,6 +125,8 @@ func newUI(a *App) *UI {
 		remoteOrder: ui.NewSignal[*remoteOrder](nil),
 		remoteRail:  ui.NewSignal(false),
 		lockAsk:     ui.NewSignal(""),
+		subUpd:      ui.NewSignal(false),
+		subMsg:      ui.NewSignal(""),
 		snap:        ui.NewStore(Snapshot{}),
 		tick:        ui.NewStore(Tick{}),
 		over:        ui.NewSignal[*settings.Settings](nil),

@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -113,5 +114,28 @@ func TestStoreSite(t *testing.T) {
 	}
 	if got := s.Site(p); got != srv.URL || strings.Contains(got, "secret") {
 		t.Errorf("from the subscription: %q, want %q", got, srv.URL)
+	}
+}
+
+func TestSubscriptionDate(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		data string
+		want string
+	}{
+		{"last line", "proxies:\n  - name: 香港 01\n    type: ss\n更新日期: 20261221\n", "2026年12月21日"},
+		{"full width colon", "proxies:\n  - name: 香港 01\n更新日期：2026-01-31", "2026年1月31日"},
+		{"last of several", "proxies:\n  - name: 香港 01\n更新日期: 20260101\n更新日期: 20261221", "2026年12月21日"},
+		{"no date", "proxies:\n  - name: 香港 01", ""},
+		{"not a date", "更新日期: 20261332", ""},
+		{"plain link list", "c3M6Ly9ibG9nLmNzZG4ubmV0OjQ0MyMlRTYlOUMlQUMlRTYlOUMlOEc=", ""},
+	} {
+		if got := SubscriptionDate([]byte(c.data)); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	b64 := base64.StdEncoding.EncodeToString([]byte("ss://YWVzLTI1Ni1nY206cGFzc0AxLjIuMy40OjQ0MyM%E6%B8%AF%E6%BE%B3%E5%8D%80\n更新日期:20260304"))
+	if got := SubscriptionDate([]byte(b64)); got != "2026年3月4日" {
+		t.Errorf("base64: %q", got)
 	}
 }

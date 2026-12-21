@@ -42,7 +42,7 @@ var portableKeys = []string{
 	"tunStack", "strictRoute", "tunMtu", "autoDetectInterface", "dnsHijack", "endpointIndependentNat", "blockStun", "tunKeepSystemDns",
 	"sniff", "sniffHttp", "sniffTls", "sniffQuic", "sniffOverride", "sniffForceDnsMapping",
 	"sniffParsePureIp", "sniffSkip",
-	"geoAutoUpdate", "geoUpdateInterval", "geoipUrl", "geositeUrl", "mmdbUrl",
+	"geoAutoUpdate", "geoAutoUpdateDone", "geoUpdateInterval", "geoipUrl", "geositeUrl", "mmdbUrl",
 }
 
 // fields are the settings' fields by their JSON keys, the embedded options'
@@ -190,5 +190,25 @@ func TestDecode(t *testing.T) {
 	}
 	if _, err := Decode([]byte(`{"mode":`)); err == nil {
 		t.Fatal("half a file was read without a word")
+	}
+}
+
+func TestGeoAutoUpdateDefaultsOnAndMigrates(t *testing.T) {
+	if !Defaults.Clone().GeoAutoUpdate {
+		t.Fatal("GeoData auto update is not on by default")
+	}
+	old, err := Decode([]byte(`{"geoAutoUpdate":false}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !old.GeoAutoUpdate || !old.GeoAutoUpdateDone {
+		t.Fatalf("settings from before auto update: %+v", old)
+	}
+	off, err := Decode([]byte(`{"geoAutoUpdate":false,"geoAutoUpdateDone":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if off.GeoAutoUpdate {
+		t.Fatal("turning auto update off did not stay off")
 	}
 }
