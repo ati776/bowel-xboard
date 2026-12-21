@@ -27,12 +27,12 @@ func panelServer(t *testing.T) *httptest.Server {
 			_, _ = w.Write([]byte(`{"message":"邮箱或密码错误"}`))
 			return
 		}
-		_, _ = w.Write([]byte(`{"data":{"token":"tok123","is_admin":false},"message":""}`))
+		_, _ = w.Write([]byte(`{"data":{"token":"sub-token-not-auth","auth_data":"Bearer tok123","is_admin":false},"message":""}`))
 	})
 	mux.HandleFunc("/api/v1/user/getSubscribe", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer tok123" {
-			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"message":"Unauthenticated."}`))
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"status":"fail","message":"未登录或登陆已过期"}`))
 			return
 		}
 		_, _ = w.Write([]byte(`{"data":{"subscribe_url":"/api/v1/client/subscribe?token=sub456"},"message":""}`))
@@ -64,7 +64,7 @@ func TestSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if acct.Token != "tok123" || acct.Email != "me@example.com" || acct.PanelURL != srv.URL {
+	if acct.Token != "Bearer tok123" || acct.Email != "me@example.com" || acct.PanelURL != srv.URL {
 		t.Fatalf("account = %+v", acct)
 	}
 	if acct.SubscribeURL != srv.URL+"/api/v1/client/subscribe?token=sub456" {

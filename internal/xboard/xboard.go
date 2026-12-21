@@ -235,7 +235,11 @@ func tokenFrom(raw json.RawMessage) string {
 	if json.Unmarshal(raw, &m) != nil {
 		return ""
 	}
-	for _, k := range []string{"token", "auth_data", "access_token"} {
+	// Xboard returns both: token is the subscription token (not an API
+	// credential), auth_data is the Sanctum bearer token. Prefer auth_data
+	// whenever the panel sends it, and only fall back to token on older
+	// panels that put the API credential there.
+	for _, k := range []string{"auth_data", "access_token", "token"} {
 		if v := strings.TrimSpace(strings.Trim(string(m[k]), `"`)); v != "" && v != "null" {
 			return v
 		}
