@@ -1,0 +1,389 @@
+// Package xboard signs in to an Xboard panel's user API and turns the
+// account into a subscription link Bowel can use as a provider.
+package xboard
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/oboo/moho/internal/i18n"
+)
+
+// Xboard panels can require an app-specific header on every API and
+// subscription request. The default is the key of the panel this build
+// ships with.
+const AppSecretHeader = "X-App-Secret"
+
+// AppSecret is sent as AppSecretHeader, empty to send none. Override at
+// build time with -X github.com/oboo/moho/internal/xboard.AppSecret=...
+var AppSecret = "885717token"
+
+// SubscriptionHeaders are the headers a subscription download needs for
+// panels that ask for the app secret.
+func SubscriptionHeaders() map[string]string {
+	if AppSecret == "" {
+		return nil
+	}
+	return map[string]string{AppSecretHeader: AppSecret}
+}
+
+// Account is what Bowel keeps of an Xboard login. The password is kept so
+// that the subscription link can be fetched again after it expires; the
+// file it is in is readable by the user alone.
+type Account struct {
+	PanelURL     string    `json:"panel_url"`
+	Email        string    `json:"email"`
+	Password     string    `json:"password,omitempty"`
+	Token        string    `json:"token,omitempty"`
+	SubscribeURL string    `json:"subscribe_url,omitempty"`
+	ProviderID   string    `json:"provider_id,omitempty"`
+	UpdatedAt    time.Time `json:"updated_at,omitempty"`
+}
+
+// NormalizePanel turns what was typed as a panel address into its base URL:
+// https:// when no scheme is given, no trailing slash, no query or fragment.
+func NormalizePanel(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", errors.New(i18n.T("请填写 Xboard 面板地址", "Enter the Xboard panel address"))
+	}
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" {
+		return "", errors.New(i18n.T("Xboard 面板地址无效", "The Xboard panel address is not valid"))
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", errors.New(i18n.T("Xboard 面板地址必须以 http:// 或 https:// 开头", "The Xboard panel address must start with http:// or https://"))
+	}
+	u.RawQuery, u.Fragment = "", ""
+	u.Path = strings.TrimRight(u.Path, "/")
+	u.RawPath = ""
+	return strings.TrimRight(u.String(), "/"), nil
+}
+
+// Login signs in and returns the API token (Sanctum bearer token).
+func Login(ctx context.Context, client *http.Client, panel, email, password string) (string, error) {
+	base, err := NormalizePanel(panel)
+	if err != nil {
+		return "", err
+	}
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return "", errors.New(i18n.T("请填写账号", "Enter your account"))
+	}
+	if password == "" {
+		return "", errors.New(i18n.T("请填写密码", "Enter your password"))
+	}
+	body, err := json.Marshal(map[string]string{"email": email, "password": password})
+	if err != nil {
+		return "", err
+	}
+	env, status, err := call(ctx, client, http.MethodPost, base+"/api/v1/passport/auth/login", "", bytes.NewReader(body), "application/json")
+	if err != nil {
+		return "", err
+	}
+	if status >= 400 {
+		return "", apiError(env, status)
+	}
+	token := tokenFrom(env.Data)
+	if token == "" {
+		token = strings.TrimSpace(env.Token)
+	}
+	if token == "" {
+		if msg := messageFrom(env); msg != "" {
+			return "", errors.New(msg)
+		}
+		return "", errors.New(i18n.T("登录失败：面板没有返回登录凭据", "Sign-in failed: the panel returned no token"))
+	}
+	return token, nil
+}
+
+// SubscribeURL asks the panel for the account's subscription link. Some
+// panels expose it on v1, newer ones on v2; both are tried.
+func SubscribeURL(ctx context.Context, client *http.Client, panel, token string) (string, error) {
+	base, err := NormalizePanel(panel)
+	if err != nil {
+		return "", err
+	}
+	if token == "" {
+		return "", errors.New(i18n.T("登录已失效，请重新登录", "The sign-in has expired; sign in again"))
+	}
+	var lastErr error
+	for _, endpoint := range []string{base + "/api/v1/user/getSubscribe", base + "/api/v2/user/getSubscribe"} {
+		env, status, err := call(ctx, client, http.MethodGet, endpoint, token, nil, "")
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if status >= 400 {
+			lastErr = apiError(env, status)
+			continue
+		}
+		if sub := subscribeFrom(env.Data); sub != "" {
+			return resolve(base, sub)
+		}
+		if msg := messageFrom(env); msg != "" {
+			lastErr = errors.New(msg)
+		}
+	}
+	if lastErr == nil {
+		lastErr = errors.New(i18n.T("面板没有返回订阅地址", "The panel returned no subscription link"))
+	}
+	return "", lastErr
+}
+
+// SignIn logs in and then fetches the subscription link, returning the
+// account fields filled in (without the provider id or timestamps).
+func SignIn(ctx context.Context, client *http.Client, panel, email, password string) (Account, error) {
+	base, err := NormalizePanel(panel)
+	if err != nil {
+		return Account{}, err
+	}
+	token, err := Login(ctx, client, base, email, password)
+	if err != nil {
+		return Account{}, err
+	}
+	sub, err := SubscribeURL(ctx, client, base, token)
+	if err != nil {
+		return Account{}, err
+	}
+	return Account{PanelURL: base, Email: strings.TrimSpace(email), Password: password, Token: token, SubscribeURL: sub}, nil
+}
+
+type envelope struct {
+	Data    json.RawMessage `json:"data"`
+	Token   string          `json:"token"`
+	Message string          `json:"message"`
+	Msg     string          `json:"msg"`
+	Errors  json.RawMessage `json:"errors"`
+}
+
+func call(ctx context.Context, client *http.Client, method, endpoint, bearer string, body io.Reader, contentType string) (envelope, int, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
+	if err != nil {
+		return envelope{}, 0, err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "Bowel")
+	if AppSecret != "" {
+		req.Header.Set(AppSecretHeader, AppSecret)
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", bearer)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return envelope{}, 0, fmt.Errorf(i18n.T("无法连接 Xboard 面板：%w", "Cannot reach the Xboard panel: %w"), err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return envelope{}, resp.StatusCode, err
+	}
+	var env envelope
+	if len(bytes.TrimSpace(data)) > 0 {
+		if err := json.Unmarshal(data, &env); err != nil {
+			if resp.StatusCode >= 400 {
+				return envelope{}, resp.StatusCode, fmt.Errorf(i18n.T("Xboard 面板返回错误（HTTP %d）", "The Xboard panel answered with an error (HTTP %d)"), resp.StatusCode)
+			}
+			return envelope{}, resp.StatusCode, errors.New(i18n.T("Xboard 面板返回了无法识别的内容，请检查面板地址", "The Xboard panel returned something unrecognised; check the panel address"))
+		}
+	}
+	return env, resp.StatusCode, nil
+}
+
+// tokenFrom reads data.token or, on older panels, data.auth_data, and
+// accepts data itself being the token string.
+func tokenFrom(raw json.RawMessage) string {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return strings.TrimSpace(s)
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return ""
+	}
+	for _, k := range []string{"token", "auth_data", "access_token"} {
+		if v := strings.TrimSpace(strings.Trim(string(m[k]), `"`)); v != "" && v != "null" {
+			return v
+		}
+	}
+	return ""
+}
+
+func subscribeFrom(raw json.RawMessage) string {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return strings.TrimSpace(s)
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return ""
+	}
+	for _, k := range []string{"subscribe_url", "subscribeUrl", "subscribe_link", "link", "url"} {
+		if v := strings.TrimSpace(strings.Trim(string(m[k]), `"`)); v != "" && v != "null" {
+			return v
+		}
+	}
+	return ""
+}
+
+func messageFrom(env envelope) string {
+	if m := strings.TrimSpace(env.Message); m != "" {
+		return m
+	}
+	if m := strings.TrimSpace(env.Msg); m != "" {
+		return m
+	}
+	if len(env.Errors) > 0 {
+		var obj map[string][]string
+		if json.Unmarshal(env.Errors, &obj) == nil {
+			for _, v := range obj {
+				if len(v) > 0 && strings.TrimSpace(v[0]) != "" {
+					return strings.TrimSpace(v[0])
+				}
+			}
+		}
+		var s string
+		if json.Unmarshal(env.Errors, &s) == nil && strings.TrimSpace(s) != "" {
+			return strings.TrimSpace(s)
+		}
+	}
+	if len(env.Data) > 0 {
+		var m map[string]json.RawMessage
+		if json.Unmarshal(env.Data, &m) == nil {
+			for _, k := range []string{"message", "msg", "error"} {
+				var s string
+				if json.Unmarshal(m[k], &s) == nil && strings.TrimSpace(s) != "" {
+					return strings.TrimSpace(s)
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func apiError(env envelope, status int) error {
+	if m := messageFrom(env); m != "" {
+		return errors.New(m)
+	}
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return errors.New(i18n.T("账号或密码错误，或账号已被停用", "Wrong account or password, or the account is disabled"))
+	case http.StatusUnprocessableEntity, http.StatusBadRequest:
+		return errors.New(i18n.T("登录信息有误，请检查账号和密码", "The sign-in details are wrong; check the account and password"))
+	}
+	return fmt.Errorf(i18n.T("Xboard 面板返回错误（HTTP %d）", "The Xboard panel answered with an error (HTTP %d)"), status)
+}
+
+// resolve makes a relative subscription link absolute against the panel.
+func resolve(base, sub string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(sub))
+	if err != nil {
+		return "", errors.New(i18n.T("面板返回的订阅地址无效", "The subscription link from the panel is not valid"))
+	}
+	if u.IsAbs() {
+		if u.Scheme != "http" && u.Scheme != "https" {
+			return "", errors.New(i18n.T("面板返回的订阅地址无效", "The subscription link from the panel is not valid"))
+		}
+		return u.String(), nil
+	}
+	b, err := url.Parse(base + "/")
+	if err != nil {
+		return "", err
+	}
+	return b.ResolveReference(u).String(), nil
+}
+
+// Store keeps the account in <data dir>/xboard.json, readable by its owner
+// only. It is outside settings.json, so exports and backups do not carry it.
+type Store struct {
+	path string
+	mu   sync.Mutex
+}
+
+// Open returns the account store in dir. A missing file is an empty store.
+func Open(dir string) (*Store, error) {
+	if dir == "" {
+		return nil, errors.New("xboard: empty data directory")
+	}
+	return &Store{path: filepath.Join(dir, "xboard.json")}, nil
+}
+
+// Path is where the account is kept.
+func (s *Store) Path() string { return s.path }
+
+// Load returns the saved account, if there is one.
+func (s *Store) Load() (Account, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var a Account
+	b, err := os.ReadFile(s.path)
+	if err != nil {
+		return Account{}, false
+	}
+	if json.Unmarshal(b, &a) != nil || a.PanelURL == "" || a.Email == "" {
+		return Account{}, false
+	}
+	return a, true
+}
+
+// Save writes the account whole or not at all.
+func (s *Store) Save(a Account) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(a, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	_ = os.Chmod(s.path, 0o600)
+	return nil
+}
+
+// Clear forgets the account.
+func (s *Store) Clear() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err := os.Remove(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}

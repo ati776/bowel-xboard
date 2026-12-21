@@ -1,0 +1,65 @@
+{
+  "name": "大水牛Pro",
+  "identifier": "dev.moho.app",
+  "version": "3.0.0",
+  "out": "build",
+  "urlSchemes": [
+    "bowel"
+  ],
+  "optionalUrlSchemes": [
+    "clash"
+  ],
+  "updates": {
+    "publicKey": "swwtdEhMxc+h4Tt910EY87sEMQu3Oe3I+ZFScLiu4dE=",
+    "github": "21stware/bowel"
+  },
+  "linux": {
+    "comment": "A desktop client for mihomo",
+    "webview": false
+  },
+  "macos": {
+    "signingIdentity": "Developer ID Application: Cheng Aobo (R54TY86R4C)",
+    "entitlements": "entitlements.plist",
+    "helperEntitlements": {
+      "bin/dev.moho.app.core.bin": "core.entitlements.plist"
+    },
+    "infoPlist": {
+      "NSCameraUsageDescription": "bowel 用摄像头扫描订阅或节点的二维码。"
+    }
+  },
+  "ios": {
+    "identifier": "com.oboo.bowel",
+    "infoPlist": {
+      "NSCameraUsageDescription": "bowel 用摄像头扫描订阅或节点的二维码。",
+      "NSLocalNetworkUsageDescription": "找到同一网络里的 Bowel，互相发送配置。",
+      "NSBonjourServices": [
+        "_bowel._tcp"
+      ]
+    }
+  },
+  "android": {
+    "adaptiveIcon": {
+      "foreground": "assets/icon/android-foreground.png",
+      "background": "#FFF4E6"
+    },
+    "extractNativeLibs": true,
+    "v1Signing": true,
+    "hideSplashIcon": true,
+    "tvBanner": "assets/android/tv_banner.xml",
+    "appLinks": [
+      "bowel.dev/s"
+    ],
+    "launcherAlias": "com.oboo.bowel.MainActivity",
+    "abis": [
+      "arm64",
+      "arm"
+    ],
+    "permissions": [
+      "FOREGROUND_SERVICE",
+      "FOREGROUND_SERVICE_SPECIAL_USE",
+      "POST_NOTIFICATIONS",
+      "REQUEST_INSTALL_PACKAGES"
+    ]
+  },
+  "slug": "bowel"
+}

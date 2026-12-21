@@ -1,0 +1,9 @@
+node_modules/
+/dist/
+/build/
+/.mygo/
+mygo_windows_*.syso
+/resources/*-*/bin/
+/resources/geo/
+/resources/licenses/
+/moho

@@ -1,0 +1,141 @@
+package xboard
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+func panelServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/passport/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
+		var in map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if in["email"] != "me@example.com" || in["password"] != "secret" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"message":"邮箱或密码错误"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"token":"tok123","is_admin":false},"message":""}`))
+	})
+	mux.HandleFunc("/api/v1/user/getSubscribe", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "tok123" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"message":"Unauthenticated."}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"subscribe_url":"/api/v1/client/subscribe?token=sub456"},"message":""}`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestNormalizePanel(t *testing.T) {
+	for in, want := range map[string]string{
+		"panel.example.com":             "https://panel.example.com",
+		"https://panel.example.com/":    "https://panel.example.com",
+		"http://panel.example.com/x/?a": "http://panel.example.com/x",
+	} {
+		got, err := NormalizePanel(in)
+		if err != nil || got != want {
+			t.Errorf("NormalizePanel(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	if _, err := NormalizePanel(""); err == nil {
+		t.Error("empty panel accepted")
+	}
+}
+
+func TestSignIn(t *testing.T) {
+	srv := panelServer(t)
+	acct, err := SignIn(context.Background(), srv.Client(), srv.URL+"/", " me@example.com ", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acct.Token != "tok123" || acct.Email != "me@example.com" || acct.PanelURL != srv.URL {
+		t.Fatalf("account = %+v", acct)
+	}
+	if acct.SubscribeURL != srv.URL+"/api/v1/client/subscribe?token=sub456" {
+		t.Fatalf("subscribe url = %q", acct.SubscribeURL)
+	}
+}
+
+func TestSignInWrongPassword(t *testing.T) {
+	srv := panelServer(t)
+	_, err := SignIn(context.Background(), srv.Client(), srv.URL, "me@example.com", "nope")
+	if err == nil || !strings.Contains(err.Error(), "邮箱或密码错误") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLegacyAuthDataAndV2Subscribe(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/passport/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"auth_data":"legacy"},"msg":"ok"}`))
+	})
+	mux.HandleFunc("/api/v1/user/getSubscribe", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"not found"}`))
+	})
+	mux.HandleFunc("/api/v2/user/getSubscribe", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "legacy" {
+			t.Errorf("Authorization = %q", r.Header.Get("Authorization"))
+		}
+		_, _ = w.Write([]byte(`{"data":{"subscribe_url":"https://other.example/sub?token=1"}}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	acct, err := SignIn(context.Background(), srv.Client(), srv.URL, "a@b.c", "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acct.Token != "legacy" || acct.SubscribeURL != "https://other.example/sub?token=1" {
+		t.Fatalf("account = %+v", acct)
+	}
+}
+
+func TestStore(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Load(); ok {
+		t.Fatal("empty store has an account")
+	}
+	want := Account{PanelURL: "https://p.example", Email: "a@b.c", Password: "pw", Token: "t", SubscribeURL: "https://p.example/s?token=1"}
+	if err := s.Save(want); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := s.Load()
+	if !ok || got != want {
+		t.Fatalf("Load = %+v, %v; want %+v", got, ok, want)
+	}
+	info, err := os.Stat(filepath.Join(dir, "xboard.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		if perm := info.Mode().Perm(); perm&0o077 != 0 {
+			t.Errorf("account file mode = %v; want no group/other bits", perm)
+		}
+	}
+	if err := s.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Load(); ok {
+		t.Fatal("account still there after Clear")
+	}
+}

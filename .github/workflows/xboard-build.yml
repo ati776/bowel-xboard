@@ -1,0 +1,153 @@
+# Builds the Xboard-enabled Bowel for Windows, Android and macOS with the
+# GitHub-hosted runners. Run it by hand (Actions -> Xboard Build -> Run
+# workflow); fill in "panel" to bake a default Xboard panel address into the
+# first-run login form, or leave it empty to type the panel in the app.
+#
+# Artifacts are unsigned/ad-hoc:
+#   - Windows: bowel.exe and bowel-setup-*.exe (NSIS installer)
+#   - Android: arm64 and armv7 APKs, signed with the debug key
+#   - macOS: arm64 and amd64 .dmg disk images, ad-hoc signed
+name: Xboard Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      panel:
+        description: "默认 Xboard 面板地址（可选，例如 https://panel.example.com）"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Install NSIS, for the Windows installer
+        run: ./scripts/apt-install.sh nsis
+
+      - name: Fetch the mihomo core and geo data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GOOS: windows
+          GOARCH: amd64
+        run: ./scripts/fetch-core.sh
+
+      - name: Build
+        env:
+          XBOARD_PANEL: ${{ inputs.panel }}
+        run: ./scripts/build-xboard.sh windows/amd64 "$XBOARD_PANEL"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xboard-windows-amd64
+          if-no-files-found: error
+          path: |
+            build/windows-amd64/大水牛Pro.exe
+            build/windows-amd64/bowel-setup-*.exe
+            build/windows-amd64/install.ps1
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install the NDK that mobile/android/build.sh pins
+        run: |
+          ndk="$(sed -n 's/^NDK_VERSION=//p' mobile/android/build.sh)"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdk" "ndk;$ndk" >/dev/null
+
+      - name: Build mihomo for the VPN module
+        run: |
+          jni="$GITHUB_WORKSPACE/internal/droidvpn/kotlin/src/main/jniLibs"
+          JNI_DIR="$jni" ./mobile/android/build.sh mihomo
+
+      - name: Fetch the core's notices and the geo data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GOOS: android
+        run: ./scripts/fetch-core.sh
+
+      - name: Build arm64
+        env:
+          XBOARD_PANEL: ${{ inputs.panel }}
+        run: |
+          ./scripts/build-xboard.sh android/arm64 "$XBOARD_PANEL"
+          mkdir -p out/android
+          for f in build/android/bowel-*.apk; do
+            cp "$f" "out/android/$(basename "$f" .apk)-arm64.apk"
+          done
+          for f in build/android/bowel-*.aab; do
+            cp "$f" "out/android/$(basename "$f" .aab)-arm64.aab"
+          done
+
+      - name: Build armv7
+        env:
+          XBOARD_PANEL: ${{ inputs.panel }}
+        run: |
+          ./scripts/build-xboard.sh android/arm "$XBOARD_PANEL"
+          mkdir -p out/android
+          for f in build/android/bowel-*.apk; do
+            cp "$f" "out/android/$(basename "$f" .apk)-armv7.apk"
+          done
+          for f in build/android/bowel-*.aab; do
+            cp "$f" "out/android/$(basename "$f" .aab)-armv7.aab"
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xboard-android
+          if-no-files-found: error
+          path: out/android/*
+
+  macos:
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, amd64]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Fetch the mihomo core and geo data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GOOS: darwin
+          GOARCH: ${{ matrix.arch }}
+        run: ./scripts/fetch-core.sh
+
+      - name: Build (ad-hoc signed)
+        env:
+          XBOARD_PANEL: ${{ inputs.panel }}
+        run: |
+          platform="darwin/${{ matrix.arch }}"
+          ./scripts/build-xboard.sh "$platform" "$XBOARD_PANEL" \
+            -skip-notarize -sign -
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xboard-macos-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            build/darwin-${{ matrix.arch }}/bowel-*.dmg

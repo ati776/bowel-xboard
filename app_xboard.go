@@ -1,0 +1,248 @@
+package main
+
+// The Xboard login: an account and password become a subscription provider
+// (internal/xboard holds the panel API and the account file).
+//
+// Two ways in: the first-run screen asks for the account instead of a
+// subscription link (ui_xboard.go), and the Providers page's account button
+// signs in, switches account or signs out once there are providers. On
+// start, a saved account fetches a fresh subscription link and updates the
+// provider it made, so an expired link or a changed one keeps working.
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/oboo/moho/internal/i18n"
+	"github.com/oboo/moho/internal/provider"
+	"github.com/oboo/moho/internal/xboard"
+)
+
+// xboardAccount is the saved login, if there is one.
+func (a *App) xboardAccount() (xboard.Account, bool) {
+	if a.xb == nil {
+		return xboard.Account{}, false
+	}
+	return a.xb.Load()
+}
+
+// xboardLastErr is why the last login or refresh failed, "" for none.
+func (a *App) xboardLastErr() string {
+	if v := a.xbErr.Load(); v != nil {
+		return *v
+	}
+	return ""
+}
+
+func (a *App) setXboardErr(err error) {
+	if err == nil {
+		a.xbErr.Store(nil)
+		return
+	}
+	msg := err.Error()
+	a.xbErr.Store(&msg)
+}
+
+// xboardPanelName is the provider's name for a panel: its host.
+func xboardPanelName(panel string) string {
+	if u, err := url.Parse(panel); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return "Xboard"
+}
+
+// xboardSignIn signs in with panel, email and password, fetches the
+// subscription link and makes sure it is a provider. With addIfMissing
+// false (the start-up refresh) a provider that was removed is not added
+// back; the account is still saved so that signing in again works.
+func (a *App) xboardSignIn(ctx context.Context, panel, email, password string, addIfMissing bool) (xboard.Account, error) {
+	a.xbMu.Lock()
+	defer a.xbMu.Unlock()
+	if a.xb == nil {
+		return xboard.Account{}, errors.New(i18n.T("账号存储不可用", "The account store is not available"))
+	}
+	acct, err := xboard.SignIn(ctx, a.http, panel, email, password)
+	if err != nil {
+		a.setXboardErr(err)
+		return xboard.Account{}, err
+	}
+	prev, had := a.xb.Load()
+	if had && prev.PanelURL == acct.PanelURL && prev.Email == acct.Email {
+		acct.ProviderID = prev.ProviderID
+	}
+	acct.UpdatedAt = time.Now()
+	// Save the credentials first: even if the subscription will not
+	// download now, the next start can try again with them.
+	if err := a.xb.Save(acct); err != nil {
+		a.setXboardErr(err)
+		return xboard.Account{}, err
+	}
+	id, err := a.xboardApply(ctx, acct, addIfMissing)
+	if err != nil {
+		a.setXboardErr(err)
+		return xboard.Account{}, err
+	}
+	if id != "" {
+		acct.ProviderID = id
+	}
+	acct.UpdatedAt = time.Now()
+	if err := a.xb.Save(acct); err != nil {
+		a.setXboardErr(err)
+		return xboard.Account{}, err
+	}
+	// Another account was signed in before: its provider goes once the
+	// new one is in place.
+	if had && prev.ProviderID != "" && prev.ProviderID != acct.ProviderID {
+		if _, ok := a.providers.Get(prev.ProviderID); ok {
+			if err := a.deleteProvider(prev.ProviderID); err != nil {
+				log.Printf("xboard: removing the previous provider: %v", err)
+			}
+		}
+	}
+	a.setXboardErr(nil)
+	a.emit()
+	return acct, nil
+}
+
+// xboardApply makes the account's subscription the provider it made, or
+// adds it when addIfMissing.
+func (a *App) xboardApply(ctx context.Context, acct xboard.Account, addIfMissing bool) (string, error) {
+	if acct.SubscribeURL == "" {
+		return "", errors.New(i18n.T("面板没有返回订阅地址", "The panel returned no subscription link"))
+	}
+	headers := xboard.SubscriptionHeaders()
+	if acct.ProviderID != "" {
+		if cur, ok := a.providers.Get(acct.ProviderID); ok {
+			if _, err := a.providers.SetHeaders(acct.ProviderID, headers); err != nil {
+				return "", err
+			}
+			if cur.Source != acct.SubscribeURL {
+				if err := a.setProviderSource(ctx, acct.ProviderID, acct.SubscribeURL); err != nil {
+					return "", err
+				}
+			} else if _, err := a.providers.Update(ctx, a.http, acct.ProviderID); err != nil {
+				return "", err
+			} else {
+				if err := a.applyConfig(); err != nil {
+					return "", err
+				}
+				go a.healthCheck(acct.ProviderID)
+			}
+			return acct.ProviderID, nil
+		}
+	}
+	// Same link already there under another provider (an older version,
+	// or one pasted by hand): use it instead of adding a duplicate.
+	for _, p := range a.providers.List() {
+		if p.Kind == provider.Subscription && p.Source == acct.SubscribeURL {
+			if p.Name == xboardPanelName(acct.PanelURL) || p.Name == "Xboard" || strings.Contains(p.Name, "Xboard") {
+				if _, err := a.providers.SetHeaders(p.ID, headers); err != nil {
+					return "", err
+				}
+				return p.ID, nil
+			}
+		}
+	}
+	if !addIfMissing {
+		return "", errors.New(i18n.T("Xboard 订阅来源已被移除；可以在「提供商」里重新登录", "The Xboard provider was removed; sign in again on the Providers page"))
+	}
+	pv, err := a.addProviderNamedHeaders(ctx, acct.SubscribeURL, xboardPanelName(acct.PanelURL), headers)
+	if err != nil {
+		return "", err
+	}
+	return pv.ID, nil
+}
+
+// xboardRefresh fetches a fresh subscription link for the saved account
+// and updates its provider, adding it back if it was removed.
+func (a *App) xboardRefresh(ctx context.Context) error {
+	acct, ok := a.xboardAccount()
+	if !ok {
+		return errors.New(i18n.T("请先登录 Xboard 账号", "Sign in to your Xboard account first"))
+	}
+	if acct.Password == "" {
+		return errors.New(i18n.T("请重新登录 Xboard 账号", "Sign in to your Xboard account again"))
+	}
+	_, err := a.xboardSignIn(ctx, acct.PanelURL, acct.Email, acct.Password, true)
+	return err
+}
+
+// xboardLogout forgets the account and removes the provider it made.
+func (a *App) xboardLogout() error {
+	a.xbMu.Lock()
+	defer a.xbMu.Unlock()
+	if a.xb == nil {
+		return nil
+	}
+	acct, ok := a.xb.Load()
+	if ok && acct.ProviderID != "" {
+		if _, exists := a.providers.Get(acct.ProviderID); exists {
+			if err := a.deleteProvider(acct.ProviderID); err != nil {
+				return err
+			}
+		}
+	}
+	if err := a.xb.Clear(); err != nil {
+		return err
+	}
+	a.setXboardErr(nil)
+	a.emit()
+	return nil
+}
+
+// xboardSyncOnStart refreshes the saved account's subscription link and
+// every enabled subscription once when the app starts, quietly: a failure
+// is logged, and shown on the account dialog or the provider's row, not as
+// a toast.
+func (a *App) xboardSyncOnStart() {
+	// Let the first config application finish before touching providers.
+	time.Sleep(2 * time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	refreshedID := ""
+	if a.xb != nil {
+		if acct, ok := a.xboardAccount(); ok && acct.Password != "" {
+			updated, err := a.xboardSignIn(ctx, acct.PanelURL, acct.Email, acct.Password, false)
+			if err != nil {
+				log.Printf("xboard: %v", err)
+				if ui := a.uiRef(); ui != nil && ui.win != nil {
+					ui.win.Update(func() { ui.xboardAfterSync(err) })
+				}
+			} else {
+				refreshedID = updated.ProviderID
+				if ui := a.uiRef(); ui != nil && ui.win != nil {
+					ui.win.Update(func() { ui.xboardAfterSync(nil) })
+				}
+			}
+		}
+	}
+	// Each start updates every other enabled subscription once, whatever
+	// its auto-update interval says.
+	done := a.begin("providers")
+	defer done()
+	changed := false
+	updated := 0
+	for _, p := range a.providers.List() {
+		if p.Kind != provider.Subscription || !p.Enabled || p.ID == refreshedID {
+			continue
+		}
+		updated++
+		if _, diff, err := a.providers.UpdateChanged(ctx, a.http, p.ID); err != nil {
+			log.Printf("subscription %s: %v", p.Name, err)
+		} else {
+			changed = changed || diff
+		}
+	}
+	if changed {
+		if err := a.applyConfig(); err != nil {
+			log.Println("core:", err)
+		}
+	}
+	if updated > 0 {
+		a.emit()
+	}
+}
