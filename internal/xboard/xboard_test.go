@@ -67,8 +67,24 @@ func TestSignIn(t *testing.T) {
 	if acct.Token != "Bearer tok123" || acct.Email != "me@example.com" || acct.PanelURL != srv.URL {
 		t.Fatalf("account = %+v", acct)
 	}
-	if acct.SubscribeURL != "https://ss1.example/sss/sub456" {
+	if acct.SubscribeURL != srv.URL+"/sss/sub456" {
 		t.Fatalf("subscribe url = %q", acct.SubscribeURL)
+	}
+}
+
+func TestResolveForcesPanelHost(t *testing.T) {
+	cases := []struct{ base, sub, want string }{
+		{"https://app.117741.xyz", "https://ss1.185777.xyz/sss/tok?token=1", "https://app.117741.xyz/sss/tok?token=1"},
+		{"https://app.117741.xyz", "//ss1.185777.xyz/sss/tok", "https://app.117741.xyz/sss/tok"},
+		{"https://app.117741.xyz/ui", "/api/v1/client/subscribe?token=1", "https://app.117741.xyz/api/v1/client/subscribe?token=1"},
+		{"http://panel.example:8080/prefix", "sub?token=1", "http://panel.example:8080/prefix/sub?token=1"},
+		{"https://app.117741.xyz", "/sss/tok#frag", "https://app.117741.xyz/sss/tok#frag"},
+	}
+	for _, c := range cases {
+		got, err := resolve(c.base, c.sub)
+		if err != nil || got != c.want {
+			t.Errorf("resolve(%q, %q) = %q, %v; want %q", c.base, c.sub, got, err, c.want)
+		}
 	}
 }
 
@@ -123,7 +139,7 @@ func TestLegacyAuthDataAndV2Subscribe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if acct.Token != "legacy" || acct.SubscribeURL != "https://other.example/sub?token=1" {
+	if acct.Token != "legacy" || acct.SubscribeURL != srv.URL+"/sub?token=1" {
 		t.Fatalf("account = %+v", acct)
 	}
 }

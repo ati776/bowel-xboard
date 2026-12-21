@@ -328,23 +328,33 @@ func apiError(env envelope, status int) error {
 	return fmt.Errorf(i18n.T("Xboard 面板返回错误（HTTP %d）", "The Xboard panel answered with an error (HTTP %d)"), status)
 }
 
-// resolve makes a relative subscription link absolute against the panel.
+// resolve makes a subscription link absolute and forces its host to the
+// panel's own host: panels may hand out a separate subscription domain, but
+// 大水牛Pro always downloads through the panel address the user signed in to.
 func resolve(base, sub string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(sub))
 	if err != nil {
+		return "", errors.New(i18n.T("面板返回的订阅地址无效", "The subscription link from the panel is not valid"))
+	}
+	b, err := url.Parse(base)
+	if err != nil || b.Host == "" {
 		return "", errors.New(i18n.T("面板返回的订阅地址无效", "The subscription link from the panel is not valid"))
 	}
 	if u.IsAbs() {
 		if u.Scheme != "http" && u.Scheme != "https" {
 			return "", errors.New(i18n.T("面板返回的订阅地址无效", "The subscription link from the panel is not valid"))
 		}
-		return u.String(), nil
+	} else {
+		baseDir, err := url.Parse(base + "/")
+		if err != nil {
+			return "", err
+		}
+		u = baseDir.ResolveReference(u)
 	}
-	b, err := url.Parse(base + "/")
-	if err != nil {
-		return "", err
-	}
-	return b.ResolveReference(u).String(), nil
+	u.Scheme = b.Scheme
+	u.Host = b.Host
+	u.User = nil
+	return u.String(), nil
 }
 
 // Store keeps the account in <data dir>/xboard.json, readable by its owner
