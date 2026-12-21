@@ -92,9 +92,6 @@ jobs:
           for f in build/android/bowel-*.apk; do
             cp "$f" "out/android/$(basename "$f" .apk)-arm64.apk"
           done
-          for f in build/android/bowel-*.aab; do
-            cp "$f" "out/android/$(basename "$f" .aab)-arm64.aab"
-          done
 
       - uses: actions/upload-artifact@v7
         with:
