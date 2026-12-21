@@ -332,8 +332,9 @@ jobs:
         run: |
           IFS=. read -r major minor patch <<<"${VERSION%%-*}"
           code=$((major * 1000000 + minor * 10000 + patch * 100))
-          jq --argjson code "$code" \
-            '.android += {identifier: "com.oboo.bowel", versionCode: $code}' mygo.json >"$RUNNER_TEMP/mygo.json"
+          jq --argjson code "$code" --arg id "com.dashuiniu.Pro" \
+            '.android += {identifier: $id, versionCode: $code}' \
+            mygo.json >"$RUNNER_TEMP/mygo.json"
           mv "$RUNNER_TEMP/mygo.json" mygo.json
 
       - name: Install the release key
@@ -363,9 +364,10 @@ jobs:
       - name: Check that it updates the Flutter app
         run: |
           aapt="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
+          id="com.dashuiniu.Pro"
           for apk in dist/*.apk; do
             "$aapt" dump badging "$apk" | head -1 | tee /dev/stderr |
-              grep -q "package: name='com.oboo.bowel' versionCode='[0-9]\{5,\}'"
+              grep -q "package: name='$id' versionCode='[0-9]\{5,\}'"
             # And that it carries the core's notices and the geo data.
             for f in licenses/mihomo/LICENSE licenses/mihomo/SOURCE.txt geo/GeoSite.dat geo/GeoIP.dat; do
               unzip -l "$apk" | grep -q "assets/resources/$f" || { echo "$apk has no $f" >&2; exit 1; }

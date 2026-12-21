@@ -1,6 +1,6 @@
 package main
 
-// 附近的 Bowel: this Bowel's configuration sent to another on the same
+// 附近的 大水牛Pro: this 大水牛Pro's configuration sent to another on the same
 // network, and theirs taken here once the person says so (internal/nearby).
 // The server and the announcement run as long as the app does; an offer
 // brings the window up and asks: merge, overwrite or no.
@@ -43,7 +43,7 @@ type nearbyRun struct {
 
 var nearbyHere nearbyRun
 
-// startNearby serves offers and announces this Bowel, and keeps the
+// startNearby serves offers and announces this 大水牛Pro, and keeps the
 // announcement up as the network and the name change.
 func (a *App) startNearby() {
 	// Not on a port the core is to listen on (the guides' own example of an
@@ -98,7 +98,7 @@ func (a *App) startNearbyOn(port int) {
 	}()
 }
 
-// nearbyAnnounce announces this Bowel again if its name or addresses
+// nearbyAnnounce announces this 大水牛Pro again if its name or addresses
 // changed since, or always with force.
 func (a *App) nearbyAnnounce(force bool) {
 	r := &nearbyHere
@@ -171,7 +171,7 @@ func (a *App) nearbyID() string {
 	return a.settings.Get().Nearby.ID
 }
 
-// nearbySelf is this Bowel as the others see it.
+// nearbySelf is this 大水牛Pro as the others see it.
 func (a *App) nearbySelf() nearby.Device {
 	n := a.settings.Get().Nearby
 	name := strings.TrimSpace(n.Name)
@@ -181,7 +181,7 @@ func (a *App) nearbySelf() nearby.Device {
 	return nearby.Device{ID: n.ID, Name: name, Kind: nearbyKind(), Version: mygo.App.Version()}
 }
 
-// setNearbyName renames this Bowel for the others; "" is the computer's
+// setNearbyName renames this 大水牛Pro for the others; "" is the computer's
 // name.
 func (a *App) setNearbyName(name string) error {
 	name = strings.TrimSpace(name)
@@ -226,7 +226,7 @@ var computerName = sync.OnceValue(func() string {
 	h, _ := os.Hostname()
 	h = strings.TrimSuffix(strings.TrimSuffix(h, ".local"), ".lan")
 	if h == "" {
-		return "Bowel"
+		return "大水牛Pro"
 	}
 	return h
 })
@@ -245,7 +245,7 @@ func (a *App) nearbyBundle() ([]byte, error) {
 	return backup.Encode(b, "")
 }
 
-// nearbySend offers this configuration to the Bowel at addr and waits for
+// nearbySend offers this configuration to the 大水牛Pro at addr and waits for
 // the answer there.
 func (a *App) nearbySend(ctx context.Context, addr, via string) (nearby.Answer, error) {
 	data, err := a.nearbyBundle()

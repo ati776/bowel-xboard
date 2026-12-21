@@ -12,7 +12,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import java.net.Inet4Address
 import kotlin.coroutines.resume
 
-// 附近的 Bowel on Android: this device announced as _bowel._tcp and the
+// 附近的 大水牛Pro on Android: this device announced as _bowel._tcp and the
 // others found, through the system's NsdManager, as the Flutter app's
 // Nearby.kt did. Go serves the offers on the port it registers; this only
 // says where.
@@ -74,7 +74,7 @@ private class AndroidNsd : Nsd {
         } catch (_: Exception) {}
     }
 
-    // The Bowels that answer within ms, but self, each resolved to its
+    // The 大水牛Pro that answer within ms, but self, each resolved to its
     // address and TXT. Resolving goes one at a time: NsdManager before
     // Android 14 takes one at once.
     override suspend fun browse(ms: Long, self: String): List<Found> = suspendCancellableCoroutine { cont ->

@@ -45,8 +45,8 @@ const tunAsks = tun.AsksEachStart
 // tunAskNote is why Windows asks each time TUN's core starts, for TUN's
 // card.
 func tunAskNote() string {
-	return i18n.T("每次启动 TUN 的内核，Windows 都会弹出用户账户控制请求授权：Bowel 还没有代码签名，而 Windows Defender 会把注册计划任务、以管理员权限自动运行的未签名程序当成恶意软件拦截，所以 Bowel 不再注册这样的任务",
-		"Windows asks in a User Account Control prompt each time TUN's core starts: Bowel isn't code-signed yet, and Windows Defender blocks as malware an unsigned program that registers a scheduled task to run elevated without asking, so Bowel no longer registers one")
+	return i18n.T("每次启动 TUN 的内核，Windows 都会弹出用户账户控制请求授权：大水牛Pro 还没有代码签名，而 Windows Defender 会把注册计划任务、以管理员权限自动运行的未签名程序当成恶意软件拦截，所以 大水牛Pro 不再注册这样的任务",
+		"Windows asks in a User Account Control prompt each time TUN's core starts: 大水牛Pro isn't code-signed yet, and Windows Defender blocks as malware an unsigned program that registers a scheduled task to run elevated without asking, so 大水牛Pro no longer registers one")
 }
 
 // tunAskWait is what TUN's switch and card say while Windows' prompt for
@@ -94,15 +94,15 @@ func toolSubOf(t devtools.Tool) string {
 	return ""
 }
 
-// actIdleNote says, above the connections, that Bowel is not taking over
-// and which apps show up all the same: on a phone's system, where Bowel
+// actIdleNote says, above the connections, that 大水牛Pro is not taking over
+// and which apps show up all the same: on a phone's system, where 大水牛Pro
 // takes over with its VPN, the way to see them all; elsewhere, those
 // pointed at its port.
 func actIdleNote() string { return actIdleNoteOn(runtime.GOOS) }
 
 func actIdleNoteOn(goos string) string {
 	if mobileOS(goos) {
-		return i18n.T("Bowel 现在没有接管流量。开启接管后，经过 Bowel VPN 的应用会出现在这里。", "Bowel is not taking over traffic. Turn takeover on, and the apps going through Bowel's VPN show up here.")
+		return i18n.T("大水牛Pro 现在没有接管流量。开启接管后，经过 大水牛Pro VPN 的应用会出现在这里。", "大水牛Pro is not taking over traffic. Turn takeover on, and the apps going through 大水牛Pro's VPN show up here.")
 	}
-	return i18n.T("Bowel 现在没有接管流量，只有代理指向 Bowel 端口的应用会出现在这里。", "Bowel is not taking over traffic; only apps pointed at its port show up here.")
+	return i18n.T("大水牛Pro 现在没有接管流量，只有代理指向 大水牛Pro 端口的应用会出现在这里。", "大水牛Pro is not taking over traffic; only apps pointed at its port show up here.")
 }

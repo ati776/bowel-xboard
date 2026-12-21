@@ -105,7 +105,7 @@ func TestSettingsRestoreAsks(t *testing.T) {
 	noUntracked(t, tt)
 }
 
-// The phone's list reaches every section, 附近的 Bowel and 外观 too.
+// The phone's list reaches every section, 附近的 大水牛Pro and 外观 too.
 func TestPhoneSettingsListsEverySection(t *testing.T) {
 	u := fixtureUI()
 	u.page.Set("settings")

@@ -527,7 +527,7 @@ func init() {
 		{"geo", "GeoData", "GeoData", icon(`<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>`), (*UI).geoSection},
 		{"controller", "外部控制", "Controller", icon(`<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>`), (*UI).controllerSection},
 		{"mcp", "MCP", "MCP", icon(`<path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M9 13v2M15 13v2"/>`), (*UI).mcpSection},
-		{"nearby", "附近的 Bowel", "Nearby", icon(`<circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>`), (*UI).nearbySection},
+		{"nearby", "附近的 大水牛Pro", "Nearby", icon(`<circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>`), (*UI).nearbySection},
 		{"backup", "备份与恢复", "Backup & restore", icon(`<path d="M7 18a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.6-1.5A4 4 0 0 1 18 18"/><path d="M12 19v-6"/><path d="m9 15 3-3 3 3"/>`), (*UI).backupSection},
 		{"about", "关于", "About", icon(`<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>`), (*UI).aboutSection},
 	}
@@ -557,7 +557,7 @@ func platformSections(secs []settingsSection, mobile, ios bool) []settingsSectio
 
 // settingsGroups order the sections and gather them under a few names, in
 // the desktop's sidebar, the phone's list and the TV's: what most people
-// change first, then what joins Bowel to other devices and keeps its data,
+// change first, then what joins 大水牛Pro to other devices and keeps its data,
 // then the core's own options, which a default suits; 关于, with what
 // resets, last. The TV's 手机 (ui_tv.go) goes first where it is added.
 var settingsGroups = []struct {
@@ -1078,12 +1078,12 @@ var androidRows = onAndroid
 var mobileRows = onMobile
 
 func (u *UI) generalSection(p *pal, _ settings.Settings) {
-	note := i18n.T("Bowel 自己的偏好：语言、启动和快捷键", "Bowel's own preferences: language, startup and shortcuts")
+	note := i18n.T("大水牛Pro 自己的偏好：语言、启动和快捷键", "大水牛Pro's own preferences: language, startup and shortcuts")
 	switch {
 	case androidRows:
-		note = i18n.T("Bowel 自己的偏好：语言和通知", "Bowel's own preferences: language and the notification")
+		note = i18n.T("大水牛Pro 自己的偏好：语言和通知", "大水牛Pro's own preferences: language and the notification")
 	case mobileRows:
-		note = i18n.T("Bowel 自己的偏好：语言", "Bowel's own preferences: the language")
+		note = i18n.T("大水牛Pro 自己的偏好：语言", "大水牛Pro's own preferences: the language")
 	}
 	sectionNote(p, note)
 	optGroup(p, "", func() {
@@ -1138,7 +1138,7 @@ func (u *UI) generalSection(p *pal, _ settings.Settings) {
 	if !mobileRows { // a phone's links are declared as it is built, clash:// not among them
 		optGroup(p, i18n.T("链接", "Links"), func() {
 			v := func() ClashLinksView { return u.snap.Get().ClashLinks }
-			u.optToggle(p, "clash-links", i18n.T("用 Bowel 打开 clash:// 链接", "Open clash:// links with Bowel"), func() string { return clashLinkDesc(v()) },
+			u.optToggle(p, "clash-links", i18n.T("用 大水牛Pro 打开 clash:// 链接", "Open clash:// links with 大水牛Pro"), func() string { return clashLinkDesc(v()) },
 				func() bool { return v().On() }, func() bool { return !v().Can }, func(on bool) {
 					if u.app == nil {
 						return
@@ -1320,11 +1320,11 @@ func lightweightLabel() (title, desc string) {
 func loginLabel(goos string) string {
 	switch goos {
 	case "windows":
-		return i18n.T("登录 Windows 时自动打开 Bowel", "Open Bowel when you sign in to Windows")
+		return i18n.T("登录 Windows 时自动打开 大水牛Pro", "Open 大水牛Pro when you sign in to Windows")
 	case "linux":
-		return i18n.T("登录桌面时自动打开 Bowel", "Open Bowel when you log in to the desktop")
+		return i18n.T("登录桌面时自动打开 大水牛Pro", "Open 大水牛Pro when you log in to the desktop")
 	}
-	return i18n.T("登录 Mac 时自动打开 Bowel", "Open Bowel when you log in to this Mac")
+	return i18n.T("登录 Mac 时自动打开 大水牛Pro", "Open 大水牛Pro when you log in to this Mac")
 }
 
 // loginAdminNote is said in place of loginLabel when Windows won't start
@@ -1489,7 +1489,7 @@ func (u *UI) inboundSection(p *pal, _ settings.Settings) {
 				return i18n.T("没有认证：手机不会共享给局域网。在下面的「认证」里加一个用户名:密码", "No login: the phone doesn't share with the LAN. Add a user:password under Authentication below")
 			}
 			if !s.AllowLan || snap.Takeover.LanAddr == "" {
-				return i18n.T("同一网络里的设备可以把 Bowel 当代理用", "Devices on the same network can use Bowel as their proxy")
+				return i18n.T("同一网络里的设备可以把 大水牛Pro 当代理用", "Devices on the same network can use 大水牛Pro as their proxy")
 			}
 			said := i18n.T("其他设备连 ", "Other devices connect to ") + snap.Takeover.LanAddr
 			if user, pass, ok := lanLoginOf(s); ok && onAndroid {
@@ -1819,7 +1819,7 @@ func (u *UI) tunSection(p *pal, _ settings.Settings) {
 			u.optSwitch(p, "sysdns", i18n.T("接管系统 DNS", "Take over system DNS"), i18n.T("TUN 开着时用防火墙挡住发往其他 DNS 服务器（如路由器）的查询，让查询都进 TUN；内核停下时一起撤掉。会顺带打开严格路由", "While TUN is on, the firewall stops queries to other DNS servers (as the router's), so that they all enter TUN; gone when the core stops. Turns on strict route with it"),
 				takeDNS, func(s *settings.Settings, on bool) { s.TunKeepDNS = !on })
 		} else if osDNS.supported {
-			u.optSwitch(p, "sysdns", i18n.T("接管系统 DNS", "Take over system DNS"), i18n.T("TUN 开着时把各网络服务的 DNS 设为 1.0.0.1 等公网地址，让查询进 TUN；关闭 TUN 或退出时还原", "While TUN is on, set every network service's DNS to public addresses such as 1.0.0.1, so that queries enter TUN; put back when TUN goes off or Bowel quits"),
+			u.optSwitch(p, "sysdns", i18n.T("接管系统 DNS", "Take over system DNS"), i18n.T("TUN 开着时把各网络服务的 DNS 设为 1.0.0.1 等公网地址，让查询进 TUN；关闭 TUN 或退出时还原", "While TUN is on, set every network service's DNS to public addresses such as 1.0.0.1, so that queries enter TUN; put back when TUN goes off or 大水牛Pro quits"),
 				takeDNS, func(s *settings.Settings, on bool) { s.TunKeepDNS = !on })
 		}
 		u.optListRow(p, optListOf{"hijack", "DNS 劫持", "DNS hijack", "发到这些地址的 DNS 查询交给 mihomo，如 any:53", "DNS queries to these addresses go to mihomo, as any:53",
@@ -1867,7 +1867,7 @@ func (u *UI) controllerSection(p *pal, _ settings.Settings) {
 	own := func() string { return u.snap.Get().ControllerTCP }
 	sectionNote(p, func() string {
 		if o := own(); o != "" {
-			return i18n.T("Bowel 当前控制接口是 ", "Bowel's controller is ") + o + i18n.T("，外部面板可直接使用这里的地址和密钥", "; dashboards can use this address and the secret below")
+			return i18n.T("大水牛Pro 当前控制接口是 ", "大水牛Pro's controller is ") + o + i18n.T("，外部面板可直接使用这里的地址和密钥", "; dashboards can use this address and the secret below")
 		}
 		return i18n.T("给 metacubexd、yacd 等网页面板一个控制接口", "A controller for web dashboards such as metacubexd and yacd")
 	})
@@ -1889,7 +1889,7 @@ func (u *UI) controllerSection(p *pal, _ settings.Settings) {
 	})
 }
 
-// aboutRows are what 关于 tells of Bowel and its core, as kv lists them.
+// aboutRows are what 关于 tells of 大水牛Pro and its core, as kv lists them.
 func (u *UI) aboutRows() [][2]string {
 	snap := u.snap.Get()
 	cs := snap.Core
@@ -1949,7 +1949,7 @@ func (u *UI) aboutSection(p *pal, _ settings.Settings) {
 			btn(p, i18n.T("使用指南", "User guide")).Key("guide").OnClick(func() { u.browse(docsURL()) })
 		})
 		u.updateRow(p)
-		optRow(p, i18n.T("运行配置", "Running config"), i18n.T("Bowel 生成、mihomo 正在用的配置文件", "The config file Bowel writes and mihomo runs on"), func() {
+		optRow(p, i18n.T("运行配置", "Running config"), i18n.T("大水牛Pro 生成、mihomo 正在用的配置文件", "The config file 大水牛Pro writes and mihomo runs on"), func() {
 			btn(p, revealLabel()).Key("reveal").OnClick(func() {
 				if u.app != nil {
 					go func() {
@@ -1962,7 +1962,7 @@ func (u *UI) aboutSection(p *pal, _ settings.Settings) {
 		})
 	})
 	optGroup(p, i18n.T("重置", "Reset"), func() {
-		u.optDanger(p, "reset", i18n.T("恢复默认", "Restore defaults"), i18n.T("内核的选项回到 Bowel 的默认；端口、局域网、接管和语言不变", "The core's options go back to Bowel's defaults; the port, LAN, takeover and language stay"),
+		u.optDanger(p, "reset", i18n.T("恢复默认", "Restore defaults"), i18n.T("内核的选项回到 大水牛Pro 的默认；端口、局域网、接管和语言不变", "The core's options go back to 大水牛Pro's defaults; the port, LAN, takeover and language stay"),
 			i18n.T("恢复默认", "Restore defaults"), func() { u.setOpt((*settings.Settings).ResetCore) })
 	})
 }

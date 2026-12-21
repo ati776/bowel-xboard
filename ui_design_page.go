@@ -120,7 +120,7 @@ func runDesignPage() error {
 	mygo.App.WhenReady(func() {
 		u := designUI()
 		u.win = mygo.NewWindow(mygo.WindowOptions{
-			Title: "Bowel 组件", Width: 1180, Height: 820, MinWidth: 960, MinHeight: 600,
+			Title: "大水牛Pro 组件", Width: 1180, Height: 820, MinWidth: 960, MinHeight: 600,
 			BackgroundColor: "light-dark(#f6f4ef, #171615)", Content: ui.View(u.designView),
 		})
 	})

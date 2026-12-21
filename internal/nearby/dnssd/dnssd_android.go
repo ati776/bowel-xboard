@@ -45,7 +45,7 @@ func FromTXT(fields []string) nearby.Device {
 
 var system = sync.OnceValues(droidnsd.NewNsd)
 
-// Advertiser keeps this Bowel advertised until Stop.
+// Advertiser keeps this 大水牛Pro advertised until Stop.
 type Advertiser struct{}
 
 // Advertise announces d at port, replacing what was announced before.
@@ -87,7 +87,7 @@ func Interfaces() []Iface {
 }
 
 // Browse asks the local network who is there for wait, and returns the
-// Bowels that answered, but self. Each has Addr set.
+// 大水牛Pro that answered, but self. Each has Addr set.
 func Browse(ctx context.Context, self string, wait time.Duration) []nearby.Device {
 	n, err := system()
 	if err != nil {

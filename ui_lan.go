@@ -162,8 +162,8 @@ func (u *UI) gwAutoDialog(p *pal) {
 		panel.Key("gw-auto-dialog")
 		dialogBox(panel, p, 480, func() {
 			dialogTitle(p, i18n.T("让新设备自动接入", "Let new devices join automatically"))
-			ui.Text(i18n.T("由 Bowel 给局域网分配地址：新设备连上 Wi‑Fi 就走 Bowel，不用一台台设置网关。",
-				"Bowel hands out the LAN's addresses: a new device follows Bowel as soon as it joins the Wi‑Fi, with no gateway to set on each one.")).Style(s.FontSize(textBody), s.LineHeight(leadText), s.TextColor(p.ink2))
+			ui.Text(i18n.T("由 大水牛Pro 给局域网分配地址：新设备连上 Wi‑Fi 就走 大水牛Pro，不用一台台设置网关。",
+				"大水牛Pro hands out the LAN's addresses: a new device follows 大水牛Pro as soon as it joins the Wi‑Fi, with no gateway to set on each one.")).Style(s.FontSize(textBody), s.LineHeight(leadText), s.TextColor(p.ink2))
 			ui.Column().Style(s.Padding(12, 14), s.Radius(p.r(radiusCard)), s.BorderWidth(1), s.BorderColor(p.hair)).Children(func() {
 				u.gatewayAuto(p, u.toast)
 			})

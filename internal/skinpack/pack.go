@@ -66,7 +66,7 @@ func Digest(dir string) (string, error) {
 }
 
 // The faces a look may name by preset. Jost and IBM Plex Mono are bundled
-// with Bowel; the rest are the desktop's, each falling to a face that is
+// with 大水牛Pro; the rest are the desktop's, each falling to a face that is
 // there.
 const (
 	FaceSans    = "Raise Sans, PingFang SC, system-ui"

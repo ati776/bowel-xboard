@@ -181,7 +181,7 @@ func TestShapes(t *testing.T) {
 				want := []string{"https://raw.githubusercontent.com/someone/lists/main/example.yaml",
 					"https://gist.githubusercontent.com/someone/0123456789abcdef/raw", "https://rules.example.com/example.list"}
 				s := p.Services[0]
-				if !slices.Equal(s.RuleSets, want) || s.URL != "https://example.com/app" || p.Author != "Bowel" || p.Policy.Entry != "window" {
+				if !slices.Equal(s.RuleSets, want) || s.URL != "https://example.com/app" || p.Author != "大水牛Pro" || p.Policy.Entry != "window" {
 					t.Errorf("%+v", s)
 				}
 			}},
@@ -223,7 +223,7 @@ func TestShapes(t *testing.T) {
 // TestParseRefuses: Parse gives no pack for a bad file, and says why.
 func TestParseRefuses(t *testing.T) {
 	p, err := Parse(fixture(t, "bad-format.yaml"))
-	if p != nil || err == nil || !strings.Contains(err.Error(), "update Bowel") {
+	if p != nil || err == nil || !strings.Contains(err.Error(), "update 大水牛Pro") {
 		t.Errorf("%v, %v", p, err)
 	}
 	for _, data := range []string{"", "  \n", "{", "name: [", "just words"} {

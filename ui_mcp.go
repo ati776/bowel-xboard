@@ -40,7 +40,7 @@ func mcpJSON(exe string) string {
 }
 
 func (u *UI) mcpSection(p *pal, _ settings.Settings) {
-	sectionNote(p, i18n.T("让 Claude Code 等 agent 通过 MCP 读取并修改 Bowel 的配置", "Let agents such as Claude Code read and change Bowel's configuration over MCP"))
+	sectionNote(p, i18n.T("让 Claude Code 等 agent 通过 MCP 读取并修改 大水牛Pro 的配置", "Let agents such as Claude Code read and change 大水牛Pro's configuration over MCP"))
 	optGroup(p, "", func() {
 		optRow(p, i18n.T("agent 变更时", "When an agent makes a change"), i18n.T("读取总是允许；修改时先问你、直接允许，或一律拒绝", "Reading is always allowed; a change asks you first, goes through, or is refused"), func() {
 			names := []string{i18n.T("询问", "Ask"), i18n.T("始终允许", "Always allow"), i18n.T("不允许", "Don't allow")}
@@ -56,7 +56,7 @@ func (u *UI) mcpSection(p *pal, _ settings.Settings) {
 	optGroup(p, i18n.T("接入 agent", "Connect an agent"), func() {
 		exe := mcpCommand()
 		u.mcpSnippet(p, "mcpClaude", "Claude Code", i18n.T("在终端运行这条命令", "Run this command in a terminal"), mcpClaudeCommand(exe))
-		u.mcpSnippet(p, "mcpJSON", i18n.T("其他客户端", "Other clients"), i18n.T("加到客户端的 MCP 配置里（stdio）；Bowel 没开时会自己打开", "Add this to the client's MCP config (stdio); Bowel opens itself when it isn't running"), mcpJSON(exe))
+		u.mcpSnippet(p, "mcpJSON", i18n.T("其他客户端", "Other clients"), i18n.T("加到客户端的 MCP 配置里（stdio）；大水牛Pro 没开时会自己打开", "Add this to the client's MCP config (stdio); 大水牛Pro opens itself when it isn't running"), mcpJSON(exe))
 		if searching() {
 			return
 		}

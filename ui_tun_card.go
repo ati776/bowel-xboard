@@ -82,7 +82,7 @@ func (u *UI) tunStatus() (string, bool) {
 }
 
 // tunCard is TUN: its switch and status; while it is off, what goes
-// round Bowel without it; then its options, which can be set before it
+// round 大水牛Pro without it; then its options, which can be set before it
 // is on. They write the settings the settings window's TUN and DNS pages
 // do, through the same setOpt.
 func (u *UI) tunCard(p *pal) {
@@ -248,7 +248,7 @@ func (u *UI) strictRouteOpt(p *pal) {
 				Style(style.FontSize(textMeta), style.TextColor(p.ink2), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 		})
 		ui.Show(forced, func() {
-			tunOptNote(p, i18n.T("接管系统 DNS 开着，总是开启", "Always on while Bowel takes over the system's DNS"))
+			tunOptNote(p, i18n.T("接管系统 DNS 开着，总是开启", "Always on while 大水牛Pro takes over the system's DNS"))
 		})
 	})
 }

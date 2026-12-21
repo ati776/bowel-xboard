@@ -8,7 +8,7 @@ import (
 	"github.com/oboo/moho/internal/routes"
 )
 
-// What the gallery's page opens for a group or service Bowel ships keeps
+// What the gallery's page opens for a group or service 大水牛Pro ships keeps
 // the part after the #, which says which it is.
 func TestAddLinkShipped(t *testing.T) {
 	g := &pack.Catalog{}

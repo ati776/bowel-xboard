@@ -10,7 +10,7 @@ package main
 //
 //	主页     the takeover and where traffic leaves, the day's numbers, the
 //	         mode, and the route groups as cards
-//	活动     who is online through Bowel, and what just went out
+//	活动     who is online through 大水牛Pro, and what just went out
 //	提供商   the sources of nodes, updated from here, added from a phone
 //	设置     the few switches a TV needs, and the phone's settings page
 //
@@ -79,7 +79,7 @@ type tvShell struct {
 	choice *ui.Signal[*tvChoice]
 	// edit is a text or list option open in the panel at the right.
 	edit *ui.Signal[*tvEdit]
-	// nearCode: the code a phone scans to send here (附近的 Bowel) is
+	// nearCode: the code a phone scans to send here (附近的 大水牛Pro) is
 	// open, from the row nearFrom.
 	nearCode *ui.Signal[bool]
 	nearFrom string
@@ -494,7 +494,7 @@ func (u *UI) tvHeroNow(p *pal) tvHeroNow {
 // tvHero is the takeover, the control card's top (tvHome), as the
 // desktop's hero has it: the logo and what is taken over, the exit in the
 // largest type on the screen (in the skin's box or on its block, as
-// there) with its delay, and Bowel's switch. OK turns it on or off.
+// there) with its delay, and 大水牛Pro's switch. OK turns it on or off.
 func (u *UI) tvHero(p *pal) {
 	h := func() tvHeroNow { return u.tvHeroNow(p) }
 	label := func() string {
@@ -590,7 +590,7 @@ func (u *UI) tvHero(p *pal) {
 				hist := ui.Untrack(func() []int { return h().ex.History })
 				stabilityBarsIn(p, p.ink.Alpha(.7), hist, 4, 16).Style(style.NoShrink(true))
 			})
-			// Bowel's switch, at a TV's size; the card is what is pressed.
+			// 大水牛Pro's switch, at a TV's size; the card is what is pressed.
 			knob := ui.AnimateTo(func() float32 {
 				if on() {
 					return 1
@@ -602,7 +602,7 @@ func (u *UI) tvHero(p *pal) {
 	})
 }
 
-// tvSwitchFace is Bowel's switch (switchFace) painted rather than filled,
+// tvSwitchFace is 大水牛Pro's switch (switchFace) painted rather than filled,
 // so that it keeps its colors over the focus's lift, where a fill as large
 // as a switch's gives way to the lift's. Its knob is at pos (0 off, 1 on),
 // which it follows.

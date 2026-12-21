@@ -1,6 +1,6 @@
 package main
 
-// 附近的 Bowel in the windows: the settings page that sends this
+// 附近的 大水牛Pro in the windows: the settings page that sends this
 // configuration and shows the code a phone scans to send here, and the
 // dialog an offer brings up in the main window (app_nearby.go).
 
@@ -28,7 +28,7 @@ type nearbyUI struct {
 	searched  bool // a search was asked for, so the page doesn't start one
 	searching *ui.Signal[bool]
 	found     *ui.Signal[[]nearby.Device]
-	// sending is the Bowel an offer of ours waits on; cancel withdraws it.
+	// sending is the 大水牛Pro an offer of ours waits on; cancel withdraws it.
 	sending *ui.Signal[*nearby.Device]
 	cancel  context.CancelFunc
 	// The code a phone scans, made again when the link changes (the TV's
@@ -139,7 +139,7 @@ func nearbyOutcome(name string, ans nearby.Answer, err error) string {
 	return fmt.Sprintf(i18n.T("%s 没有接收", "%s turned it down"), name)
 }
 
-// nearbySendAddr sends to an address typed: the Bowel there says who it is
+// nearbySendAddr sends to an address typed: the 大水牛Pro there says who it is
 // first.
 func (u *UI) nearbySendAddr(addr string) {
 	addr = strings.TrimSpace(addr)
@@ -176,7 +176,7 @@ func nearbyKindWord(kind string) string {
 	case nearby.KindTV:
 		return "Android TV"
 	}
-	return "Bowel"
+	return "大水牛Pro"
 }
 
 // nearbyNet is the network as the page's top right names it: the Wi-Fi's
@@ -210,7 +210,7 @@ func (u *UI) nearbyNetChip(p *pal) {
 
 func (u *UI) nearbySection(p *pal, _ settings.Settings) {
 	n := &u.near
-	sectionNote(p, i18n.T("把配置发给同一个局域网里的 Bowel，对方确认后接收。", "Send this configuration to a Bowel on the same network; it's taken once they confirm."))
+	sectionNote(p, i18n.T("把配置发给同一个局域网里的 大水牛Pro，对方确认后接收。", "Send this configuration to a 大水牛Pro on the same network; it's taken once they confirm."))
 	if !searching() && !n.searched {
 		u.nearbySearch()
 	}
@@ -236,7 +236,7 @@ func (u *UI) nearbySection(p *pal, _ settings.Settings) {
 			head = style.Padding(space2, 0, space2, optCardX)
 		}
 		ui.Row().Style(head, style.Align(style.Center)).Children(func() {
-			p.word(i18n.T("附近的 Bowel", "Nearby Bowels")).Style(style.FontSize(optSc().head), style.FontWeight(600), style.TextColor(p.mute), style.Grow(1))
+			p.word(i18n.T("附近的 大水牛Pro", "Nearby 大水牛Pro")).Style(style.FontSize(optSc().head), style.FontWeight(600), style.TextColor(p.mute), style.Grow(1))
 			ui.DynamicOn(n.searching.Get, func(on bool) {
 				label := i18n.T("搜索", "Search")
 				if on {
@@ -261,12 +261,12 @@ func (u *UI) nearbySection(p *pal, _ settings.Settings) {
 		})
 		if !searching() {
 			ui.Show(func() bool { return len(n.found.Get()) == 0 && !n.searching.Get() }, func() {
-				ui.Text(i18n.T("没有找到。对方要开着 Bowel，并连在同一个网络。", "None found. The other device needs Bowel open, on the same network.")).Style(style.FontSize(textMeta), style.TextColor(p.mute), style.Padding(10, 0))
+				ui.Text(i18n.T("没有找到。对方要开着 大水牛Pro，并连在同一个网络。", "None found. The other device needs 大水牛Pro open, on the same network.")).Style(style.FontSize(textMeta), style.TextColor(p.mute), style.Padding(10, 0))
 			})
 		}
 	})
 	optGroup(p, "", func() {
-		optRow(p, i18n.T("直接输入地址", "Send to an address"), i18n.T("没搜到时，填对方 Bowel 的局域网地址", "When it isn't found: the other Bowel's address on this network"), func() {
+		optRow(p, i18n.T("直接输入地址", "Send to an address"), i18n.T("没搜到时，填对方 大水牛Pro 的局域网地址", "When it isn't found: the other 大水牛Pro's address on this network"), func() {
 			f := u.set.field("nearby-addr")
 			send := func() { u.nearbySendAddr(f.text.Peek()) }
 			ctlField(ui.TextInput(f.text).Placeholder("192.168.1.x").OnSubmit(send).Key("nearby-addr").Label(i18n.T("地址", "Address")), p, ctlM).
@@ -295,7 +295,7 @@ func (u *UI) nearbySection(p *pal, _ settings.Settings) {
 					})
 				})
 				ui.Column().Style(style.Gap(3), style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
-					ui.Text(i18n.T("用装了 Bowel 的手机扫码", "Scan with a phone that has Bowel")).Style(style.FontSize(textBody), style.FontWeight(600), style.TextColor(p.ink))
+					ui.Text(i18n.T("用装了 大水牛Pro 的手机扫码", "Scan with a phone that has 大水牛Pro")).Style(style.FontSize(textBody), style.FontWeight(600), style.TextColor(p.ink))
 					ui.Text(phoneSays(i18n.T("相机、微信扫一扫都可以。手机的配置会发到这台电脑，这里确认后才接收。", "The camera or WeChat will do. The phone's configuration comes here, and is taken once you confirm."))).Style(style.FontSize(textMeta), style.TextColor(p.mute))
 				})
 			})
@@ -303,7 +303,7 @@ func (u *UI) nearbySection(p *pal, _ settings.Settings) {
 	}
 
 	optGroup(p, "", func() {
-		optRow(p, phoneSays(i18n.T("这台电脑的名字", "This computer's name")), i18n.T("附近的 Bowel 看到的", "What the Bowels nearby see"), func() {
+		optRow(p, phoneSays(i18n.T("这台电脑的名字", "This computer's name")), i18n.T("附近的 大水牛Pro 看到的", "What the 大水牛Pro nearby see"), func() {
 			name := func() string {
 				if n := u.shownSettings().Nearby.Name; n != "" {
 					return n

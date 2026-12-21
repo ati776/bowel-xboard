@@ -534,7 +534,7 @@ func (u *UI) phoneEventsNormal(p *pal) {
 			ui.Dynamic(func() {
 				evs := u.events()
 				if len(evs) == 0 {
-					ui.Text(i18n.T("没有经过 Bowel 的流量", "No traffic through Bowel")).Style(style.FontSize(phoneTextMeta), style.TextColor(p.mute), style.MaxLines(2))
+					ui.Text(i18n.T("没有经过 大水牛Pro 的流量", "No traffic through 大水牛Pro")).Style(style.FontSize(phoneTextMeta), style.TextColor(p.mute), style.MaxLines(2))
 					return
 				}
 				for i, ev := range evs[:min(2, len(evs))] {
@@ -963,7 +963,7 @@ func (u *UI) phoneMasterRow(p *pal) {
 			ui.DynamicOn(busy, func(b bool) {
 				shimmer(ui.Text(func() string {
 					if on.Get() {
-						return i18n.T("流量经过 Bowel 分流", "Traffic goes through Bowel")
+						return i18n.T("流量经过 大水牛Pro 分流", "Traffic goes through 大水牛Pro")
 					}
 					return i18n.T("所有应用直接上网", "Apps go online directly")
 				}).Style(style.FontSize(phoneTextMeta), style.TextColor(p.mute)), b, p)

@@ -183,7 +183,7 @@ func (c *checker) langMap(path string, v any, required bool) {
 // genericFaces end a family list.
 var genericFaces = []string{"serif", "sans-serif", "monospace", "system-ui"}
 
-// knownFaces are faces the platforms are known to have, or Bowel bundles.
+// knownFaces are faces the platforms are known to have, or 大水牛Pro bundles.
 var knownFaces = []string{"Raise Sans", "PingFang SC", "Jost", "IBM Plex Mono", "Georgia", "Songti SC", "SF Mono",
 	"Menlo", "Helvetica", "Helvetica Neue", "Arial", "Times New Roman", "Courier New", "Didot", "Bodoni 72",
 	"Futura", "DIN Alternate", "Arial Rounded MT Bold", "Avenir", "Avenir Next", "Gill Sans", "Palatino",

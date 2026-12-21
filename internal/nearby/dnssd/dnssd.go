@@ -1,6 +1,6 @@
 //go:build !android
 
-// Package dnssd advertises this Bowel on the local network and finds the
+// Package dnssd advertises this 大水牛Pro on the local network and finds the
 // others, by multicast DNS (the _bowel._tcp service of internal/nearby).
 //
 // It is for the desktop: on Android Go can't list the interfaces (netlink is
@@ -47,7 +47,7 @@ func FromTXT(fields []string) nearby.Device {
 	return d
 }
 
-// Advertiser keeps this Bowel advertised until Stop.
+// Advertiser keeps this 大水牛Pro advertised until Stop.
 type Advertiser struct {
 	mu  sync.Mutex
 	srv *mdns.Server

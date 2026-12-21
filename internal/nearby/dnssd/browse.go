@@ -20,7 +20,7 @@ import (
 var mdnsGroup = &net.UDPAddr{IP: net.IPv4(224, 0, 0, 251), Port: 5353}
 
 // Browse asks the local network who is there for wait, and returns the
-// Bowels that answered, but self. Each has Addr set.
+// 大水牛Pro that answered, but self. Each has Addr set.
 //
 // It asks for what is missing as it goes: Android's NsdManager answers the
 // service's records without its host's address, which takes a question of

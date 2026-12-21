@@ -35,7 +35,7 @@ type Receiver func(ctx context.Context, o Offer) (Answer, error)
 
 // Server answers the others: who is here, and offers.
 type Server struct {
-	// Self is this Bowel as it introduces itself; Addr is left out.
+	// Self is this 大水牛Pro as it introduces itself; Addr is left out.
 	Self func() Device
 	// Receive answers offers. Nil turns every offer down.
 	Receive Receiver
@@ -61,7 +61,7 @@ var declinedWait = time.Minute
 const (
 	helloPath = "/nearby/v1/hello"
 	offerPath = "/nearby/v1/offer"
-	fromHead  = "X-Bowel-From" // the sender's Device, JSON in base64url
+	fromHead  = "X-大水牛Pro-From" // the sender's Device, JSON in base64url
 )
 
 // reply is an offer's answer as the sender reads it.

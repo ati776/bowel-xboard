@@ -81,7 +81,7 @@ func TestRouteGroupsBlockQUIC(t *testing.T) {
 }
 
 // TestBlockQUICUnderImportedRouting: under a config's own routing,
-// Bowel's group options don't apply: the option saved on its groups
+// 大水牛Pro's group options don't apply: the option saved on its groups
 // writes nothing into the imported rules, and is there again on the way
 // back.
 func TestBlockQUICUnderImportedRouting(t *testing.T) {
@@ -105,6 +105,6 @@ func TestBlockQUICUnderImportedRouting(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg := coreConfigNow(t, a); !strings.Contains(cfg, "AND,((NETWORK,UDP),(DST-PORT,443)),REJECT") {
-		t.Errorf("back to Bowel's routing, the option is gone:\n%s", cfg)
+		t.Errorf("back to 大水牛Pro's routing, the option is gone:\n%s", cfg)
 	}
 }

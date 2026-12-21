@@ -206,14 +206,14 @@ func (c *checker) pack(o map[string]any) *Pack {
 		case !ok:
 			c.err("format", "must be a whole number: %d", Format)
 		case n > Format:
-			c.err("format", "format %d is newer than this Bowel reads (%d): update Bowel", n, Format)
+			c.err("format", "format %d is newer than this 大水牛Pro reads (%d): update 大水牛Pro", n, Format)
 		case n != Format:
 			c.err("format", "format %d is unknown: it is %d", n, Format)
 		}
 	}
 	p.ID = c.id("id", o, c.mode == Gallery)
 	p.Version = c.version("version", o, semverRe, c.mode == Gallery, "a semantic version like 1.2.0")
-	p.MinApp = c.version("minApp", o, releaseRe, false, "a version of Bowel like 0.6.0")
+	p.MinApp = c.version("minApp", o, releaseRe, false, "a version of 大水牛Pro like 0.6.0")
 	p.Names = c.names("", o, true)
 	if v, ok := o["notes"]; ok {
 		p.Notes = c.text("notes", v, maxNote)

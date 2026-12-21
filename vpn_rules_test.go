@@ -8,7 +8,7 @@ import (
 	"github.com/oboo/moho/internal/settings"
 )
 
-// A rule for an app on the list of apps that skip Bowel: refused when
+// A rule for an app on the list of apps that skip 大水牛Pro: refused when
 // new, marked when its app was put on the list after it. Only an app's
 // rule, by its exact package; only where the list keeps apps out (Android).
 func TestAppSkipsBowel(t *testing.T) {
@@ -31,7 +31,7 @@ func TestAppSkipsBowel(t *testing.T) {
 	if appSkipsBowel(routes.UserRule{Kind: routes.KindApp, Value: "com.tencent.mm"}, nil) {
 		t.Error("an empty list skips an app")
 	}
-	if err := skipsBowelErr("微信"); err == nil || !strings.Contains(err.Error(), "微信") || !strings.Contains(err.Error(), "不走 Bowel 的 App") {
+	if err := skipsBowelErr("微信"); err == nil || !strings.Contains(err.Error(), "微信") || !strings.Contains(err.Error(), "不走 大水牛Pro 的 App") {
 		t.Errorf("refusal %v", err)
 	}
 
@@ -69,8 +69,8 @@ func TestAddRuleRefusesAppThatSkipsBowel(t *testing.T) {
 	a, _ := routingApp(t, func(s *settings.Settings) { s.VPNExcluded = []string{"com.tencent.mm"} })
 	route := a.routes()[0].ID
 	r := routes.UserRule{Kind: routes.KindApp, Value: "com.tencent.mm", Route: route}
-	if _, err := a.addRule(r); err == nil || !strings.Contains(err.Error(), "不走 Bowel") {
-		t.Fatalf("added a rule for an app that skips Bowel: %v", err)
+	if _, err := a.addRule(r); err == nil || !strings.Contains(err.Error(), "不走 大水牛Pro") {
+		t.Fatalf("added a rule for an app that skips 大水牛Pro: %v", err)
 	}
 	if appRules := func() int {
 		n := 0

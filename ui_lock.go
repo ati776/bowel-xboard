@@ -173,7 +173,7 @@ func (u *UI) lockDialog(p *pal) {
 				i18n.T("· 节点全部连不上时", "· When no node can be reached"),
 				i18n.T("· 在全局或直连模式下，它仍走自己的节点", "· In global or direct mode it still goes by its own node"),
 				"· " + proxyOnlySay() + i18n.T("。要全部管住，请开着 TUN", ". To hold everything, keep TUN on"),
-				i18n.T("关闭接管后，或者只开了 TUN 而 TUN 没有生效时，系统代理会指向 Bowel 来守住它。退出 Bowel 后不再拦截。", "With takeover off, or with only TUN on and TUN not working, the system proxy points at Bowel to hold it. Once Bowel quits, nothing is refused."),
+				i18n.T("关闭接管后，或者只开了 TUN 而 TUN 没有生效时，系统代理会指向 大水牛Pro 来守住它。退出 大水牛Pro 后不再拦截。", "With takeover off, or with only TUN on and TUN not working, the system proxy points at 大水牛Pro to hold it. Once 大水牛Pro quits, nothing is refused."),
 			} {
 				ui.Text(line).Style(style.FontSize(textBody), style.TextColor(p.ink2))
 			}

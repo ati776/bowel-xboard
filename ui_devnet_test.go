@@ -188,7 +188,7 @@ func TestDevnetTailscaleDNSUI(t *testing.T) {
 					SplitDNS: []devnet.SplitDNS{{Domain: "corp.example.com", Servers: []string{"10.1.1.1"}}},
 				},
 			},
-			Warnings: []string{"Tailscale 已开启接管系统 DNS（Use Tailscale DNS），会导致 TUN 下按域名的分流规则失效。请在 Tailscale 中关闭「Use Tailscale DNS」（或运行 tailscale set --accept-dns=false）；关闭后 Bowel 会继续自动接管 MagicDNS 和 Split DNS 分流"},
+			Warnings: []string{"Tailscale 已开启接管系统 DNS（Use Tailscale DNS），会导致 TUN 下按域名的分流规则失效。请在 Tailscale 中关闭「Use Tailscale DNS」（或运行 tailscale set --accept-dns=false）；关闭后 大水牛Pro 会继续自动接管 MagicDNS 和 Split DNS 分流"},
 		}
 	})
 	tt := ui.NewTesterWith(u.settingsView, 760, 1360, ui.TesterOptions{})

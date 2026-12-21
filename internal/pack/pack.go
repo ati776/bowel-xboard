@@ -1,5 +1,5 @@
 // Package pack reads service packs and group packs: the files people share
-// to add a service, or a route group and the services in it, to Bowel
+// to add a service, or a route group and the services in it, to 大水牛Pro
 // (docs/product-ia.md §9.8, docs/pack-format.md §2).
 //
 // A pack is data. It names sites, rule sets and applications and may

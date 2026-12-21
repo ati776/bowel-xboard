@@ -302,7 +302,7 @@ func TestDNSIssue(t *testing.T) {
 			t.Errorf("issue = %+v", is)
 		}
 	})
-	t.Run("a system Bowel does not set", func(t *testing.T) {
+	t.Run("a system 大水牛Pro does not set", func(t *testing.T) {
 		a := dnsApp(t, twoServices())
 		osDNS.supported = false
 		lanEnv(a)

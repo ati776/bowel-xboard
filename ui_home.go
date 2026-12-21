@@ -3438,7 +3438,7 @@ func (u *UI) appsNormal(p *pal, box ui.Rect) {
 		// many lines as there is room for.
 		ui.Column().Style(style.Gap(4), style.Margin(6, 0, 0, 0), style.NoShrink(true)).Children(func() {
 			ui.Show(func() bool { return len(u.tick.Get().Apps) == 0 }, func() {
-				ui.Text(i18n.T("现在没有经过 Bowel 的连接", "No connections through Bowel right now")).Style(style.FontSize(textMeta), style.TextColor(p.mute))
+				ui.Text(i18n.T("现在没有经过 大水牛Pro 的连接", "No connections through 大水牛Pro right now")).Style(style.FontSize(textMeta), style.TextColor(p.mute))
 			})
 			// One when two would push the foot past the cell's padding (960×660).
 			shown := homeRows(2)
@@ -3473,7 +3473,7 @@ func (u *UI) appsNormal(p *pal, box ui.Rect) {
 		ui.Box().Style(style.Height(1), style.Margin(6, 0, 5, 0), style.NoShrink(true), style.BorderStyle(style.Dashed), style.BorderColor(p.hair), style.BorderWidth(1, 0, 0, 0))
 		ui.Column().Style(style.Gap(5), style.Grow(1), style.MinHeight(0), style.Overflow(style.ClipY)).Children(func() {
 			ui.Show(func() bool { return len(u.events()) == 0 }, func() {
-				ui.Text(i18n.T("没有经过 Bowel 的流量", "No traffic through Bowel")).Style(style.FontSize(textMeta), style.TextColor(p.mute))
+				ui.Text(i18n.T("没有经过 大水牛Pro 的流量", "No traffic through 大水牛Pro")).Style(style.FontSize(textMeta), style.TextColor(p.mute))
 			})
 			// Whole lines only, as many as its height leaves room for.
 			n := min(6, max(1, int((box.H-125)/20)))
@@ -3535,7 +3535,7 @@ func (u *UI) appsExpanded(p *pal) {
 		kicker(p, i18n.T("谁在用", "Who's using it"))
 		u.appsTable(p, func() []AppRate { return u.tick.Get().Apps })
 		ui.Show(func() bool { return len(u.tick.Get().Apps) == 0 }, func() {
-			ui.Text(i18n.T("现在没有经过 Bowel 的连接", "No connections through Bowel right now")).Style(style.FontSize(textBody), style.TextColor(p.mute), style.Padding(20, 0))
+			ui.Text(i18n.T("现在没有经过 大水牛Pro 的连接", "No connections through 大水牛Pro right now")).Style(style.FontSize(textBody), style.TextColor(p.mute), style.Padding(20, 0))
 		})
 		ui.Box().Style(style.Height(22))
 		kicker(p, i18n.T("实时事件", "Live events"))

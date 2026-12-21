@@ -370,8 +370,8 @@ func (a *App) devReport(s settings.Settings, ownTun bool) DevNet {
 	}
 	if env.Tailscale.Iface != "" && s.Tun && env.Tailscale.AcceptDNS {
 		r.Warnings = append(r.Warnings, i18n.T(
-			"Tailscale 已开启接管系统 DNS（Use Tailscale DNS），会导致 TUN 下按域名的分流规则失效。请在 Tailscale 中关闭「Use Tailscale DNS」（或运行 tailscale set --accept-dns=false）；关闭后 Bowel 会继续自动接管 MagicDNS 和 Split DNS 分流",
-			"Tailscale is taking over system DNS (Use Tailscale DNS), which breaks domain-based routing under TUN. Turn off \"Use Tailscale DNS\" in Tailscale (or run tailscale set --accept-dns=false); Bowel will continue handling MagicDNS and Split DNS automatically",
+			"Tailscale 已开启接管系统 DNS（Use Tailscale DNS），会导致 TUN 下按域名的分流规则失效。请在 Tailscale 中关闭「Use Tailscale DNS」（或运行 tailscale set --accept-dns=false）；关闭后 大水牛Pro 会继续自动接管 MagicDNS 和 Split DNS 分流",
+			"Tailscale is taking over system DNS (Use Tailscale DNS), which breaks domain-based routing under TUN. Turn off \"Use Tailscale DNS\" in Tailscale (or run tailscale set --accept-dns=false); 大水牛Pro will continue handling MagicDNS and Split DNS automatically",
 		))
 	}
 	foreign := slices.Clone(env.DefaultTunnels)

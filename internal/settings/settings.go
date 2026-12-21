@@ -138,12 +138,12 @@ type Settings struct {
 	// can't run beside bowel: Android lets one app at a time be the VPN.
 	Tailnet Tailnet `json:"tailnet,omitzero"`
 
-	// Nearby is this machine as the other Bowels on its network see it
+	// Nearby is this machine as the other 大水牛Pro on its network see it
 	// (internal/nearby): its own, never exported.
 	Nearby Nearby `json:"nearby,omitzero"`
 
 	// Android. VPNExcluded is the packages whose traffic stays out of the
-	// VPN (不走 Bowel 的 App). HideFromRecents keeps the app out of the
+	// VPN (不走 大水牛Pro 的 App). HideFromRecents keeps the app out of the
 	// recent apps. NoBootStart leaves the VPN off after a restart, where it
 	// otherwise comes back if it was on. NoNotifySpeed keeps the rates out
 	// of the VPN's notification, which has always shown them: TraySpeed's
@@ -162,7 +162,7 @@ type Settings struct {
 	core.Options
 }
 
-// Nearby is how this Bowel shows itself to the others nearby.
+// Nearby is how this 大水牛Pro shows itself to the others nearby.
 type Nearby struct {
 	// ID tells this install apart, random and kept; made on first start.
 	ID string `json:"id,omitempty"`

@@ -1383,7 +1383,7 @@ func (u *UI) ruleRow(p *pal, s routes.Service, l routes.Rule) {
 	if !l.Builtin && l.User(s).Unlisted() {
 		ui.Text(unlistedWord()).Style(style.FontSize(textLabel), style.TextColor(p.signal), style.NoWrap(true), style.NoShrink(true))
 	}
-	// Its app was put on the list of apps that skip Bowel after it (vpn_rules.go).
+	// Its app was put on the list of apps that skip 大水牛Pro after it (vpn_rules.go).
 	if !l.Builtin {
 		ui.Show(func() bool { return appSkipsBowel(l.User(s), excludedApps(u.shownSettings())) }, func() {
 			ui.Text(skipsBowelWord()).Style(style.FontSize(textLabel), style.TextColor(p.signal), style.NoShrink(true))

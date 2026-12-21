@@ -66,7 +66,7 @@ private val CAPTIVE_PORTAL_FALLBACK = listOf("com.android.captiveportallogin", "
 // hotel's, an airport's), which the VPN always leaves out (#529). The system
 // checks the network itself, outside any VPN, and opens this app when the
 // network asks for a sign-in: through the VPN the page doesn't load, as the
-// network lets nothing out before the sign-in, and Bowel's DNS answers with
+// network lets nothing out before the sign-in, and 大水牛Pro's DNS answers with
 // addresses only the core knows.
 //
 // They are the system apps that take the intent the system opens the page
@@ -670,7 +670,7 @@ class TunService : VpnService() {
             .addRoute("0.0.0.0", 0)
             .addDnsServer("198.18.0.2")
             .addDisallowedApplication(packageName)
-        // Out of the user's list (o.excluded), as Bowel itself is: never
+        // Out of the user's list (o.excluded), as 大水牛Pro itself is: never
         // shown there, and a list copied to another phone stays as it was.
         for (p in captivePortalApps(packageManager)) {
             try { b.addDisallowedApplication(p) } catch (_: PackageManager.NameNotFoundException) {}

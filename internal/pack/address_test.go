@@ -14,7 +14,7 @@ func TestCatalogIn(t *testing.T) {
 		in   bool
 	}{
 		{"https://bowel.dev/packs/" + file, file, true},
-		{"HTTPS://Bowel.dev:443/packs/" + file, file, true},
+		{"HTTPS://大水牛Pro.dev:443/packs/" + file, file, true},
 		{"https://bowel.dev/packs/" + file + "?from=page#top", file, true},
 		{"https://bowel.dev/packs/notes.yaml", "notes.yaml", true},
 

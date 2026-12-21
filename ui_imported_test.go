@@ -35,7 +35,7 @@ func TestImportedPageShowsTheGroups(t *testing.T) {
 	tt := ui.NewTesterWith(u.view, 1060, 760, ui.TesterOptions{})
 	tt.Advance(2 * time.Second)
 	shot(t, tt, "imported-routes")
-	for _, s := range []string{"Full config", "Streaming", "Japan", "手动选择", "改回 Bowel 路由", "DIRECT", "路由组", "Hidden"} {
+	for _, s := range []string{"Full config", "Streaming", "Japan", "手动选择", "改回 大水牛Pro 路由", "DIRECT", "路由组", "Hidden"} {
 		if !hasTextPart(tt, s) {
 			t.Errorf("page lacks %q: %q", s, tt.Texts())
 		}
@@ -51,7 +51,7 @@ func TestImportedPageShowsTheGroups(t *testing.T) {
 	tt = ui.NewTesterWith(u.view, 1060, 760, ui.TesterOptions{})
 	tt.Advance(time.Second)
 	shot(t, tt, "imported-routes-unused")
-	if !tt.HasText("这份配置里的 dns、tun、listeners 不会生效：DNS、TUN 和本机端口用的是 Bowel 自己的设置。") || !hasTextPart(tt, "新建路由组、改规则和测试一个地址现在不可用") {
+	if !tt.HasText("这份配置里的 dns、tun、listeners 不会生效：DNS、TUN 和本机端口用的是 大水牛Pro 自己的设置。") || !hasTextPart(tt, "新建路由组、改规则和测试一个地址现在不可用") {
 		t.Errorf("unused settings: %q", tt.Texts())
 	}
 	u.snap.Update(func(s *Snapshot) { s.Imported.Unused = nil })
@@ -209,7 +209,7 @@ func TestImportedPageOffersItsDNS(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	shot(t, tt, "imported-dns-confirm")
-	for _, s := range []string{"将用这份配置的 nameserver、nameserver-policy、hosts 替换「设置 › DNS」里对应的几项，其余不动；DNS 模式、监听和劫持仍按 Bowel 的。之后订阅更新不会再改它们。", "有 1 项填不进去，会跳过：nameserver-policy: rule-set:mine", "确认填入", "取消"} {
+	for _, s := range []string{"将用这份配置的 nameserver、nameserver-policy、hosts 替换「设置 › DNS」里对应的几项，其余不动；DNS 模式、监听和劫持仍按 大水牛Pro 的。之后订阅更新不会再改它们。", "有 1 项填不进去，会跳过：nameserver-policy: rule-set:mine", "确认填入", "取消"} {
 		if !tt.HasText(s) {
 			t.Errorf("confirm lacks %q: %q", s, tt.Texts())
 		}

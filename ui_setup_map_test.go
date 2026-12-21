@@ -145,7 +145,7 @@ func TestSetupTurnsOn(t *testing.T) {
 			t.Errorf("the second step still asks about %s", s)
 		}
 	}
-	if b, ok := tt.AccessNamed("开启 Bowel"); !ok || b.Role != ui.RoleButton {
+	if b, ok := tt.AccessNamed("开启 大水牛Pro"); !ok || b.Role != ui.RoleButton {
 		t.Fatalf("no button: %q", tt.Texts())
 	}
 	u.editSnap(func(s *Snapshot) { s.Pending = []string{"entry:sys"} })

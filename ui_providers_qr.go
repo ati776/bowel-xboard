@@ -327,7 +327,7 @@ func (u *UI) provCameraDialog(p *pal) {
 				}
 				if phoneCamera != nil {
 					// The camera's plugin shows nothing, and says nothing, when it is refused.
-					return i18n.T("把二维码放进框里，读到后会填入添加栏。没有画面的话，在系统设置里允许 Bowel 使用相机", "Hold the code in the frame: once read, it goes into the add bar. With no picture, allow Bowel the camera in the system's Settings")
+					return i18n.T("把二维码放进框里，读到后会填入添加栏。没有画面的话，在系统设置里允许 大水牛Pro 使用相机", "Hold the code in the frame: once read, it goes into the add bar. With no picture, allow 大水牛Pro the camera in the system's Settings")
 				}
 				return i18n.T("把二维码放进框里，读到后会填入添加栏", "Hold the code in the frame: once read, it goes into the add bar")
 			}).Style(style.FontSize(textMeta), style.TextColor(p.mute), style.When(failed, style.TextColor(p.warn)))
@@ -470,7 +470,7 @@ func (u *UI) provShareDialog(p *pal) {
 				ui.Box().Style(style.Width(264), style.Height(264), style.Radius(p.r(radiusCard)), style.Background(style.Hex("#ffffff"))).Children(func() {
 					ui.Image(bmp).Style(style.Width(style.Fill), style.Height(style.Fill)).Label(i18n.T("二维码", "QR code"))
 				})
-				ui.Text(i18n.T("用 Bowel、Clash Meta、Shadowrocket 等扫码添加", "Scan it with Bowel, Clash Meta, Shadowrocket, …")).Style(style.FontSize(textMeta), style.TextColor(p.mute))
+				ui.Text(i18n.T("用 大水牛Pro、Clash Meta、Shadowrocket 等扫码添加", "Scan it with 大水牛Pro, Clash Meta, Shadowrocket, …")).Style(style.FontSize(textMeta), style.TextColor(p.mute))
 			}
 			if fail != "" {
 				ui.Text(fail).Style(style.FontSize(textBody), style.TextColor(p.warn), style.Padding(20, 0))

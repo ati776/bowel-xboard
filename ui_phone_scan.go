@@ -66,7 +66,7 @@ func (u *UI) provScanned(text string, err error) {
 			u.provQR(u.app.qrImageFile)
 		}
 	case errors.Is(err, droidscan.ErrNoCamera):
-		u.scanToast(i18n.T("扫码要用相机：在系统设置里允许 Bowel 使用相机", "Scanning needs the camera: allow Bowel to use it in the system's settings"))
+		u.scanToast(i18n.T("扫码要用相机：在系统设置里允许 大水牛Pro 使用相机", "Scanning needs the camera: allow 大水牛Pro to use it in the system's settings"))
 	case err != nil:
 		u.scanToast(err.Error())
 	case text == "":
@@ -97,7 +97,7 @@ func scanLook() droidscan.Look {
 		TorchOff:      i18n.T("关闭手电筒", "Torch off"),
 		Picture:       i18n.T("从相册选择", "From photos"),
 		NeedCamera:    i18n.T("需要相机权限", "The camera is needed"),
-		NeedCameraWhy: i18n.T("扫码要用相机。请在系统设置的权限里允许 Bowel 使用相机。", "Scanning needs the camera: allow Bowel to use it in the system's settings, under Permissions."),
+		NeedCameraWhy: i18n.T("扫码要用相机。请在系统设置的权限里允许 大水牛Pro 使用相机。", "Scanning needs the camera: allow 大水牛Pro to use it in the system's settings, under Permissions."),
 		Settings:      i18n.T("去设置", "Open settings"),
 		Cancel:        i18n.T("取消", "Cancel"),
 	}

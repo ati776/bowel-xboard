@@ -128,7 +128,7 @@ func TestLockThatCantHold(t *testing.T) {
 	u := windowFixture(t)
 	u.editSnap(func(s *Snapshot) { s.Takeover.On, s.State = false, StateOff })
 	u.editSnap(func(s *Snapshot) {
-		s.Takeover.Lock = &Entry{Wanted: true, Status: "error", Detail: "系统代理没有指向 Bowel，锁定的路由组这时拦不住"}
+		s.Takeover.Lock = &Entry{Wanted: true, Status: "error", Detail: "系统代理没有指向 大水牛Pro，锁定的路由组这时拦不住"}
 	})
 	setRoute(u, "ai", func(r *RouteView) { r.Locked, r.Refused = true, true })
 	tt := ui.NewTester(u.view, 1060, 760)
@@ -178,7 +178,7 @@ func TestLockWhenTunIsLost(t *testing.T) {
 	setRoute(u, "ai", func(r *RouteView) { r.Locked = true })
 	tt := ui.NewTester(u.view, 1060, 760)
 	tt.Advance(2 * time.Second)
-	if !hasTextPart(tt, "系统代理暂时指向 Bowel") || hasTextPart(tt, "拦下") {
+	if !hasTextPart(tt, "系统代理暂时指向 大水牛Pro") || hasTextPart(tt, "拦下") {
 		t.Errorf("the board doesn't say the system proxy stands in for TUN: %q", tt.Texts())
 	}
 	shot(t, tt, "lock-tun-lost-fallback")

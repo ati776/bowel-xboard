@@ -1,6 +1,6 @@
 package main
 
-// bowel://skin/<id>: the website's 在 Bowel 中打开 (site/skins/gallery.js).
+// bowel://skin/<id>: the website's 在 大水牛Pro 中打开 (site/skins/gallery.js).
 // It opens the skin gallery on that one skin; nothing downloads until the
 // user presses 下载并使用, since any web page can open such a link.
 
@@ -110,7 +110,7 @@ func (u *UI) skinLinkFocus(p *pal, st *skingallery.Store, idx *skingallery.Index
 						u.setOpt(func(s *settings.Settings) { skinPick(s, entry.ID) })
 					})
 				case st.Installable(entry) != nil:
-					ui.Textf(i18n.T("这款皮肤需要 Bowel %s 或更新。", "This skin needs Bowel %s or later."), entry.MinApp).Style(style.FontSize(textBody), style.TextColor(p.ink2))
+					ui.Textf(i18n.T("这款皮肤需要 大水牛Pro %s 或更新。", "This skin needs 大水牛Pro %s or later."), entry.MinApp).Style(style.FontSize(textBody), style.TextColor(p.ink2))
 				default:
 					label := i18n.T("下载并使用", "Download and use")
 					if k.has || st.IsBuiltin(entry.ID) {

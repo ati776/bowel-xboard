@@ -58,7 +58,7 @@ func contents(b *pack.Build) ([]byte, error) {
 	return append(j, '\n'), nil
 }
 
-// shippedFile is the route groups and services Bowel ships
+// shippedFile is the route groups and services 大水牛Pro ships
 // (pack.ShippedEntries), which the page lists with the packs. Unsigned and
 // for the page alone, as contentsFile is: the app opens its own.
 const shippedFile = "shipped.json"

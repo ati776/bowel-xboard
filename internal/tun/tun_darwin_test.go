@@ -37,7 +37,7 @@ func TestScripts(t *testing.T) {
 	q := `quoted form of "/Users/a b/it's \"x\"\\y/mihomo"`
 	tq := `quoted form of "/Users/a b/.tmp"`
 	if !strings.HasPrefix(got, `do shell script "(s=" & `+tq+` & "; d=" & `+q+` & "; cd " & `) ||
-		!strings.HasSuffix(got, ` with prompt "Bowel 需要授权以启用 TUN 模式" with administrator privileges`) {
+		!strings.HasSuffix(got, ` with prompt "大水牛Pro 需要授权以启用 TUN 模式" with administrator privileges`) {
 		t.Fatalf("installScript: %s", got)
 	}
 	un := uninstallScript(dst)

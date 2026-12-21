@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
  * matches. From Android 10 only the active VPN may ask Android this, and the
  * core is a process of its own: it listens on a socket in its folder, and
  * this connects to it and answers each line it asks (mobile/android/owner).
- * Copied from the Flutter app (com.oboo.bowel.ConnectionOwners); Android 10+.
+ * Copied from the Flutter app (com.dashuiniu.Pro.ConnectionOwners); Android 10+.
  *
  *     tcp 198.18.0.1:40312 198.18.0.9:443   →   10234 com.openai.chatgpt
  *

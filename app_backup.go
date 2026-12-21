@@ -265,7 +265,7 @@ func exportName(now time.Time) string {
 }
 
 var configFilter = func() []mygo.FileFilter {
-	return []mygo.FileFilter{{Name: i18n.T("Bowel 配置", "Bowel configuration"), Extensions: []string{backup.Ext}}}
+	return []mygo.FileFilter{{Name: i18n.T("大水牛Pro 配置", "大水牛Pro configuration"), Extensions: []string{backup.Ext}}}
 }
 
 // exportConfigDialog asks where, and exports there. It is "" when the user

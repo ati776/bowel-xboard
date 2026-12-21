@@ -424,7 +424,7 @@ func setColimaProxies(text string, lines []string) (string, error) {
 	at := slices.IndexFunc(all, colimaDockerKey.MatchString)
 	if at < 0 {
 		if slices.ContainsFunc(all, func(l string) bool { return strings.HasPrefix(l, "docker:") }) {
-			return "", errors.New("colima.yaml: docker is not in a form Bowel can add to")
+			return "", errors.New("colima.yaml: docker is not in a form 大水牛Pro can add to")
 		}
 		return appended(text, append([]string{"docker:"}, lines...)), nil
 	}

@@ -8,6 +8,7 @@ import (
 	"context"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -16,13 +17,27 @@ import (
 	"github.com/oboo/moho/internal/xboard"
 )
 
+const (
+	xbModeLogin    = "login"
+	xbModeRegister = "register"
+	xbModeForget   = "forget"
+)
+
 type xboardUI struct {
 	// panel, email and password are the form's fields, kept across the
 	// first run and the account dialog.
 	panel, email, password *ui.Signal[string]
+	// mode is the form shown: login, register or forget.
+	mode *ui.Signal[string]
+	// sending is a verification code request running.
+	sending *ui.Signal[bool]
+	// regEmail, regCode, regPassword and regInvite are the registration form.
+	regEmail, regCode, regPassword, regInvite *ui.Signal[string]
+	// forgetEmail, forgetCode and forgetPassword are the password reset form.
+	forgetEmail, forgetCode, forgetPassword *ui.Signal[string]
 	// busy: a sign-in, refresh or sign-out runs.
 	busy *ui.Signal[bool]
-	// err is why the form's last sign-in failed.
+	// err is why the form's last action failed.
 	err *ui.Signal[string]
 	// manual: the first run shows the add card instead of the account form.
 	manual *ui.Signal[bool]
@@ -36,16 +51,25 @@ type xboardUI struct {
 
 func newXboardUI(a *App) xboardUI {
 	x := xboardUI{
-		panel:    ui.NewSignal(xboardDefaultPanel),
-		email:    ui.NewSignal(""),
-		password: ui.NewSignal(""),
-		busy:     ui.NewSignal(false),
-		err:      ui.NewSignal(""),
-		manual:   ui.NewSignal(false),
-		dlg:      ui.NewSignal(false),
-		has:      ui.NewSignal(false),
-		acct:     ui.NewSignal(xboard.Account{}),
-		lastErr:  ui.NewSignal(""),
+		panel:          ui.NewSignal(xboardDefaultPanel),
+		email:          ui.NewSignal(""),
+		password:       ui.NewSignal(""),
+		mode:           ui.NewSignal(xbModeLogin),
+		sending:        ui.NewSignal(false),
+		regEmail:       ui.NewSignal(""),
+		regCode:        ui.NewSignal(""),
+		regPassword:    ui.NewSignal(""),
+		regInvite:      ui.NewSignal(""),
+		forgetEmail:    ui.NewSignal(""),
+		forgetCode:     ui.NewSignal(""),
+		forgetPassword: ui.NewSignal(""),
+		busy:           ui.NewSignal(false),
+		err:            ui.NewSignal(""),
+		manual:         ui.NewSignal(false),
+		dlg:            ui.NewSignal(false),
+		has:            ui.NewSignal(false),
+		acct:           ui.NewSignal(xboard.Account{}),
+		lastErr:        ui.NewSignal(""),
 	}
 	if a != nil {
 		if acct, ok := a.xboardAccount(); ok {
@@ -95,30 +119,87 @@ func (u *UI) xboardAfterSync(err error) {
 // xbSetupLogin is the first run's step one when signing in to Xboard: the
 // account form, and the way to the plain add card for anyone without one.
 func (u *UI) xbSetupLogin(p *pal) {
-	setupTitle(p, i18n.T("登录 Xboard", "Sign in to Xboard"),
-		i18n.T("用面板账号，自动拿到订阅", "Your panel account becomes your subscription"),
-		i18n.T("输入账号和密码，大水牛Pro 会获取订阅地址并自动导入，然后开启接管。", "Enter your account and password; 大水牛Pro fetches your subscription link, imports it and turns takeover on."))
+	setupTitle(p, i18n.T("大水牛Pro登录", "Sign in to 大水牛Pro"),
+		i18n.T("从这里走向世界。", "From here, the world."), "")
 	var card ui.Element
 	card = ui.Column().Key("xboard-card").Ref(&card).Style(style.Margin(28, 0, 0, 0), style.Padding(18), style.Gap(12),
 		style.Radius(p.r(radiusLarge)), style.Background(p.card), style.BorderWidth(1), style.BorderColor(p.hair))
 	card.Children(func() {
-		u.xbFields(p, true)
-		ui.Show(func() bool { return u.xb.err.Get() != "" }, func() {
-			ui.Text(u.xb.err.Get).Style(style.FontSize(textMeta), style.LineHeight(leadText), style.TextColor(p.signal))
-		})
-		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-			if onPhone() {
-				u.xbLoginButton(p, true, true)
-			} else {
-				u.xbLoginButton(p, true, false)
-				ui.Spacer()
+		ui.DynamicOn(u.xb.mode.Get, func(mode string) {
+			switch mode {
+			case xbModeRegister:
+				u.xbHeading(p, i18n.T("注册账号", "Create an account"))
+				u.xbRegisterFields(p, true)
+				u.xbError(p)
+				u.xbFormRow(p, "xb-register-submit", i18n.T("注册并登录", "Create account and sign in"),
+					i18n.T("正在注册…", "Creating account…"), func() { u.xbRegister() })
+			case xbModeForget:
+				u.xbHeading(p, i18n.T("取回密码", "Forgot password?"))
+				u.xbForgetFields(p, true)
+				u.xbError(p)
+				u.xbFormRow(p, "xb-forget-submit", i18n.T("重置密码", "Reset password"),
+					i18n.T("正在重置…", "Resetting…"), func() { u.xbResetPassword() })
+			default:
+				u.xbFields(p, true)
+				u.xbError(p)
+				u.xbFormRow(p, "xb-login", i18n.T("登录并获取订阅", "Sign in"),
+					i18n.T("正在登录…", "Signing in…"), func() { u.xbLogin(true) })
 			}
 		})
 	})
-	ui.Row().Style(style.Margin(12, 2, 0, 2), style.Gap(14), style.Align(style.Center), style.Wrap(true)).Children(func() {
-		u.xbLink(p, "xb-manual", i18n.T("没有面板账号？手动添加订阅链接", "No panel account? Add a subscription link"), func() {
-			u.xb.err.Set("")
-			u.xb.manual.Set(true)
+	ui.Show(func() bool { return u.xb.mode.Get() == xbModeLogin }, func() {
+		ui.Row().Style(style.Margin(12, 2, 0, 2), style.Gap(14), style.Align(style.Center), style.Wrap(true)).Children(func() {
+			u.xbLink(p, "xb-manual", i18n.T("仅限好友推荐，请勿宣传。", "Friends' recommendation only; please do not promote."), func() {
+				u.xb.err.Set("")
+				u.xb.manual.Set(true)
+			})
+		})
+	})
+}
+
+// xbHeading is a form's small title inside the card.
+func (u *UI) xbHeading(p *pal, s string) {
+	ui.Text(s).Style(style.FontSize(textRow), style.FontWeight(600), style.TextColor(p.ink))
+}
+
+// xbError is the form's latest error, if any.
+func (u *UI) xbError(p *pal) {
+	ui.Show(func() bool { return u.xb.err.Get() != "" }, func() {
+		ui.Text(u.xb.err.Get).Style(style.FontSize(textMeta), style.LineHeight(leadText), style.TextColor(p.signal))
+	})
+}
+
+// xbFormRow lays out a form's primary button.
+func (u *UI) xbFormRow(p *pal, key, label, busyLabel string, fn func()) {
+	ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+		u.xbFormButton(p, key, label, busyLabel, u.xb.busy, onPhone(), fn)
+		if !onPhone() {
+			ui.Spacer()
+		}
+	})
+}
+
+// xbFormButton is a busy-aware primary button.
+func (u *UI) xbFormButton(p *pal, key, label, busyLabel string, busy *ui.Signal[bool], full bool, fn func()) {
+	h := float32(ctlL)
+	if onPhone() {
+		h = ctlTouch
+	}
+	ui.DynamicOn(busy.Get, func(on bool) {
+		word := label
+		if on {
+			word = busyLabel
+		}
+		b := ui.ButtonBase().Key(key).Label(label).Style(style.MinWidth(148))
+		if full {
+			b.Style(style.Grow(1))
+		}
+		fg := ctlFrame(b, p, ctlPrimary, h)
+		if on {
+			b.Disabled(true).DimDisabled(false).Busy(true)
+		}
+		b.OnClick(fn).Children(func() {
+			shimmer(ctlWord(p, word, fg, 600), on, p).Style(style.TextColor(fg))
 		})
 	})
 }
@@ -126,81 +207,142 @@ func (u *UI) xbSetupLogin(p *pal) {
 // xbLoginButton is the form's primary button. full makes it fill a phone's
 // width; tall is touch height.
 func (u *UI) xbLoginButton(p *pal, autoOn, full bool) {
-	h := float32(ctlL)
-	if onPhone() {
-		h = ctlTouch
+	u.xbFormButton(p, "xb-login", i18n.T("登录并获取订阅", "Sign in"), i18n.T("正在登录…", "Signing in…"), u.xb.busy, full, func() { u.xbLogin(autoOn) })
+}
+
+// xbSetMode switches the card/dialog form, clearing its error.
+func (u *UI) xbSetMode(mode string) {
+	if u.xb.busy.Peek() || u.xb.sending.Peek() {
+		return
 	}
-	ui.DynamicOn(u.xb.busy.Get, func(busy bool) {
-		word := i18n.T("登录并获取订阅", "Sign in")
+	u.xb.err.Set("")
+	u.xb.mode.Set(mode)
+}
+
+// xbField renders one captioned input.
+func (u *UI) xbInput(p *pal, sig *ui.Signal[string], key, label, placeholder string, secret, focus bool, submit func()) {
+	clear := func() {
+		if u.xb.err.Peek() != "" {
+			u.xb.err.Set("")
+		}
+	}
+	u.xbCaption(p, label)
+	var in ui.Element
+	if secret {
+		in = ui.TextInput(sig).Placeholder(placeholder).Password(true).OnChange(clear).OnSubmit(submit).Key(key).Label(label)
+	} else {
+		in = ui.TextInput(sig).Placeholder(placeholder).OnChange(clear).OnSubmit(submit).Key(key).Label(label)
+	}
+	if focus {
+		in = in.AutoFocus()
+	}
+	ctlField(in, p, ctlM).Style(style.Width(style.Fill))
+}
+
+// xbCodeRow renders a verification-code field with its send button.
+func (u *UI) xbCodeRow(p *pal, code, email *ui.Signal[string], key string, focus bool, submit func()) {
+	u.xbCaption(p, i18n.T("验证码", "Verification code"))
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		in := ui.TextInput(code).Placeholder(i18n.T("6 位验证码", "6-digit code")).OnChange(func() {
+			if u.xb.err.Peek() != "" {
+				u.xb.err.Set("")
+			}
+		}).OnSubmit(submit).Key(key).Label(i18n.T("验证码", "Verification code"))
+		if focus {
+			in = in.AutoFocus()
+		}
+		ctlField(in, p, ctlM).Style(style.Grow(1))
+		u.xbSendButton(p, email, key+"-send")
+	})
+}
+
+// xbSendButton requests a verification code for the given email field.
+func (u *UI) xbSendButton(p *pal, email *ui.Signal[string], key string) {
+	ui.DynamicOn(u.xb.sending.Get, func(busy bool) {
+		word := i18n.T("发送验证码", "Send code")
 		if busy {
-			word = i18n.T("正在登录…", "Signing in…")
+			word = i18n.T("发送中…", "Sending…")
 		}
-		b := ui.ButtonBase().Key("xb-login").Label(i18n.T("登录并获取订阅", "Sign in")).Style(style.MinWidth(148))
-		if full {
-			b.Style(style.Grow(1))
-		}
-		fg := ctlFrame(b, p, ctlPrimary, h)
+		b := button(p, word, ctlPlain, ctlM).Key(key)
 		if busy {
-			b.Disabled(true).DimDisabled(false).Busy(true)
+			b.Disabled(true).Busy(true)
 		}
-		b.OnClick(func() { u.xbLogin(autoOn) }).Children(func() {
-			shimmer(ctlWord(p, word, fg, 600), busy, p).Style(style.TextColor(fg))
+		b.OnClick(func() {
+			if !busy {
+				u.xbSendCode(email)
+			}
 		})
 	})
 }
 
-// xbFields is the three fields of an Xboard sign-in: panel address,
-// account and password. focus puts the cursor in the first empty one.
+// xbFields is the account and password fields of an Xboard sign-in.
+// focus puts the cursor in the first empty one.
 func (u *UI) xbFields(p *pal, focus bool) {
 	x := &u.xb
-	clear := func() {
-		if x.err.Peek() != "" {
-			x.err.Set("")
-		}
-	}
-	panel := ui.TextInput(x.panel).Placeholder(i18n.T("https://面板地址", "https://panel.example.com")).OnChange(clear).OnSubmit(func() { u.xbLogin(true) }).
-		Key("xb-panel").Label(i18n.T("Xboard 面板地址", "Xboard panel address"))
-	email := ui.TextInput(x.email).Placeholder(i18n.T("邮箱或用户名", "Email or username")).OnChange(clear).OnSubmit(func() { u.xbLogin(true) }).
-		Key("xb-email").Label(i18n.T("账号", "Account"))
-	password := ui.TextInput(x.password).Placeholder(i18n.T("密码", "Password")).Password(true).OnChange(clear).OnSubmit(func() { u.xbLogin(true) }).
-		Key("xb-password").Label(i18n.T("密码", "Password"))
-	if x.panel.Peek() == "" {
-		panel = panel.AutoFocus()
-	} else if x.email.Peek() == "" {
-		email = email.AutoFocus()
-	} else if x.password.Peek() == "" {
-		password = password.AutoFocus()
-	}
+	submit := func() { u.xbLogin(true) }
 	ui.Column().Style(style.Gap(10)).Children(func() {
-		u.xbCaption(p, i18n.T("面板地址", "Panel address"))
-		ctlField(panel, p, ctlM).Style(style.Width(style.Fill))
 		u.xbCaption(p, i18n.T("账号", "Account"))
+		email := ui.TextInput(x.email).Placeholder(i18n.T("邮箱或用户名", "Email or username")).OnChange(func() {
+			if x.err.Peek() != "" {
+				x.err.Set("")
+			}
+		}).OnSubmit(submit).Key("xb-email").Label(i18n.T("账号", "Account"))
+		if focus && strings.TrimSpace(x.email.Peek()) == "" {
+			email = email.AutoFocus()
+		}
 		ctlField(email, p, ctlM).Style(style.Width(style.Fill))
 		u.xbCaption(p, i18n.T("密码", "Password"))
+		password := ui.TextInput(x.password).Placeholder(i18n.T("密码", "Password")).Password(true).OnChange(func() {
+			if x.err.Peek() != "" {
+				x.err.Set("")
+			}
+		}).OnSubmit(submit).Key("xb-password").Label(i18n.T("密码", "Password"))
+		if focus && strings.TrimSpace(x.email.Peek()) != "" && x.password.Peek() == "" {
+			password = password.AutoFocus()
+		}
 		ctlField(password, p, ctlM).Style(style.Width(style.Fill))
 		ui.Row().Style(style.Gap(14), style.Align(style.Center), style.Margin(2, 2, 0, 0)).Children(func() {
-			u.xbLink(p, "xb-register", i18n.T("注册账号", "Create an account"), func() {
-				u.browse(xbPanelPage(x.panel.Peek(), "/register"))
-			})
-			u.xbLink(p, "xb-forget", i18n.T("取回密码", "Forgot password?"), func() {
-				u.browse(xbPanelPage(x.panel.Peek(), "/forgetpassword"))
-			})
+			u.xbLink(p, "xb-register", i18n.T("注册账号", "Create an account"), func() { u.xbSetMode(xbModeRegister) })
+			u.xbLink(p, "xb-forget", i18n.T("取回密码", "Forgot password?"), func() { u.xbSetMode(xbModeForget) })
 		})
 	})
 }
 
-// xbPanelPage is the panel's page for route, in the frontend's hash router;
-// an empty panel falls back to the built-in default.
-func xbPanelPage(panel, route string) string {
-	panel = strings.TrimSpace(panel)
-	if i := strings.Index(panel, "#"); i >= 0 {
-		panel = panel[:i]
-	}
-	panel = strings.TrimRight(panel, "/")
-	if panel == "" {
-		panel = xboardDefaultPanel
-	}
-	return panel + "/#" + route
+// xbRegisterFields is the in-app registration form. It submits to the
+// panel's register endpoint; a successful registration is signed in by
+// xbRegister.
+func (u *UI) xbRegisterFields(p *pal, focus bool) {
+	x := &u.xb
+	submit := func() { u.xbRegister() }
+	emailEmpty := strings.TrimSpace(x.regEmail.Peek()) == ""
+	codeEmpty := strings.TrimSpace(x.regCode.Peek()) == ""
+	passwordEmpty := x.regPassword.Peek() == ""
+	ui.Column().Style(style.Gap(10)).Children(func() {
+		u.xbInput(p, x.regEmail, "xb-reg-email", i18n.T("邮箱", "Email"), i18n.T("name@example.com", "name@example.com"), false, focus && emailEmpty, submit)
+		u.xbCodeRow(p, x.regCode, x.regEmail, "xb-reg-code", focus && !emailEmpty && codeEmpty, submit)
+		u.xbInput(p, x.regPassword, "xb-reg-password", i18n.T("密码", "Password"), i18n.T("密码", "Password"), true, focus && !emailEmpty && !codeEmpty && passwordEmpty, submit)
+		u.xbInput(p, x.regInvite, "xb-reg-invite", i18n.T("邀请码（选填）", "Invite code (optional)"), i18n.T("邀请码", "Invite code"), false, false, submit)
+		ui.Row().Style(style.Gap(14), style.Align(style.Center), style.Margin(2, 2, 0, 0)).Children(func() {
+			u.xbLink(p, "xb-register-back", i18n.T("返回登录", "Back to sign in"), func() { u.xbSetMode(xbModeLogin) })
+		})
+	})
+}
+
+// xbForgetFields is the in-app password reset form.
+func (u *UI) xbForgetFields(p *pal, focus bool) {
+	x := &u.xb
+	submit := func() { u.xbResetPassword() }
+	emailEmpty := strings.TrimSpace(x.forgetEmail.Peek()) == ""
+	codeEmpty := strings.TrimSpace(x.forgetCode.Peek()) == ""
+	passwordEmpty := x.forgetPassword.Peek() == ""
+	ui.Column().Style(style.Gap(10)).Children(func() {
+		u.xbInput(p, x.forgetEmail, "xb-forget-email", i18n.T("邮箱", "Email"), i18n.T("name@example.com", "name@example.com"), false, focus && emailEmpty, submit)
+		u.xbCodeRow(p, x.forgetCode, x.forgetEmail, "xb-forget-code", focus && !emailEmpty && codeEmpty, submit)
+		u.xbInput(p, x.forgetPassword, "xb-forget-password", i18n.T("新密码", "New password"), i18n.T("密码", "Password"), true, focus && !emailEmpty && !codeEmpty && passwordEmpty, submit)
+		ui.Row().Style(style.Gap(14), style.Align(style.Center), style.Margin(2, 2, 0, 0)).Children(func() {
+			u.xbLink(p, "xb-forget-back", i18n.T("返回登录", "Back to sign in"), func() { u.xbSetMode(xbModeLogin) })
+		})
+	})
 }
 
 func (u *UI) xbCaption(p *pal, s string) {
@@ -217,6 +359,173 @@ func (u *UI) xbLink(p *pal, key, label string, fn func()) {
 
 // ---- Actions (all off the main thread but the signals they set) ----
 
+// xbPanel is the panel address to use: the form's field if present, else
+// the built-in default.
+func (u *UI) xbPanel() string {
+	if p := strings.TrimSpace(u.xb.panel.Peek()); p != "" {
+		return p
+	}
+	return strings.TrimSpace(xboardDefaultPanel)
+}
+
+// xbSendCode asks the panel to email a verification code to the address in
+// the given field.
+func (u *UI) xbSendCode(email *ui.Signal[string]) {
+	if u.app == nil || u.xb.sending.Peek() {
+		return
+	}
+	panel := u.xbPanel()
+	addr := strings.TrimSpace(email.Peek())
+	switch {
+	case panel == "":
+		u.xb.err.Set(i18n.T("请填写 Xboard 面板地址", "Enter the Xboard panel address"))
+		return
+	case addr == "":
+		u.xb.err.Set(i18n.T("请填写邮箱", "Enter your email"))
+		return
+	}
+	u.xb.err.Set("")
+	u.xb.sending.Set(true)
+	go func() {
+		ctx, cancel := context.WithTimeout(bg(), 45*time.Second)
+		defer cancel()
+		err := xboard.SendEmailVerify(ctx, u.app.http, panel, addr)
+		if u.win == nil {
+			return
+		}
+		u.win.Update(func() {
+			u.xb.sending.Set(false)
+			if err != nil {
+				u.xb.err.Set(err.Error())
+				return
+			}
+			u.toast(i18n.T("验证码已发送", "Verification code sent"))
+		})
+	}()
+}
+
+// xbRegister creates an account with the registration form, signs it in and
+// imports the subscription, turning takeover on like a first-run sign-in.
+func (u *UI) xbRegister() {
+	if u.app == nil || u.xb.busy.Peek() {
+		return
+	}
+	panel := u.xbPanel()
+	email := strings.TrimSpace(u.xb.regEmail.Peek())
+	code := strings.TrimSpace(u.xb.regCode.Peek())
+	password := u.xb.regPassword.Peek()
+	invite := strings.TrimSpace(u.xb.regInvite.Peek())
+	switch {
+	case panel == "":
+		u.xb.err.Set(i18n.T("请填写 Xboard 面板地址", "Enter the Xboard panel address"))
+		return
+	case email == "":
+		u.xb.err.Set(i18n.T("请填写邮箱", "Enter your email"))
+		return
+	case code == "":
+		u.xb.err.Set(i18n.T("请填写验证码", "Enter the verification code"))
+		return
+	case password == "":
+		u.xb.err.Set(i18n.T("请填写密码", "Enter your password"))
+		return
+	case utf8.RuneCountInString(password) < 8:
+		u.xb.err.Set(i18n.T("密码至少 8 位", "Use at least 8 characters for the password"))
+		return
+	}
+	u.xb.err.Set("")
+	u.xb.busy.Set(true)
+	autoOn := !u.xb.dlg.Peek()
+	go func() {
+		ctx, cancel := context.WithTimeout(bg(), 60*time.Second)
+		defer cancel()
+		err := xboard.Register(ctx, u.app.http, panel, email, password, code, invite)
+		var acct xboard.Account
+		var onErr error
+		if err == nil {
+			acct, err = u.app.xboardSignIn(ctx, panel, email, password, true)
+			if err == nil && autoOn {
+				onErr = u.app.setSystemProxy(true)
+			}
+		}
+		if u.win == nil {
+			return
+		}
+		u.win.Update(func() {
+			u.xb.busy.Set(false)
+			if err != nil {
+				u.xb.err.Set(err.Error())
+				return
+			}
+			u.xbApplyAccount(acct)
+			u.xb.lastErr.Set("")
+			u.xb.mode.Set(xbModeLogin)
+			u.xb.regPassword.Set("")
+			u.xb.regCode.Set("")
+			u.xb.regInvite.Set("")
+			if autoOn {
+				if onErr != nil {
+					u.toast(onErr.Error())
+				}
+				return
+			}
+			u.xb.dlg.Set(false)
+			u.toast(i18n.T("已登录并更新订阅", "Signed in and updated the subscription"))
+		})
+	}()
+}
+
+// xbResetPassword sets a new password with the forget form, then returns to
+// the sign-in form with the email and new password filled in.
+func (u *UI) xbResetPassword() {
+	if u.app == nil || u.xb.busy.Peek() {
+		return
+	}
+	panel := u.xbPanel()
+	email := strings.TrimSpace(u.xb.forgetEmail.Peek())
+	code := strings.TrimSpace(u.xb.forgetCode.Peek())
+	password := u.xb.forgetPassword.Peek()
+	switch {
+	case panel == "":
+		u.xb.err.Set(i18n.T("请填写 Xboard 面板地址", "Enter the Xboard panel address"))
+		return
+	case email == "":
+		u.xb.err.Set(i18n.T("请填写邮箱", "Enter your email"))
+		return
+	case code == "":
+		u.xb.err.Set(i18n.T("请填写验证码", "Enter the verification code"))
+		return
+	case password == "":
+		u.xb.err.Set(i18n.T("请填写新密码", "Enter a new password"))
+		return
+	case utf8.RuneCountInString(password) < 8:
+		u.xb.err.Set(i18n.T("密码至少 8 位", "Use at least 8 characters for the password"))
+		return
+	}
+	u.xb.err.Set("")
+	u.xb.busy.Set(true)
+	go func() {
+		ctx, cancel := context.WithTimeout(bg(), 45*time.Second)
+		defer cancel()
+		err := xboard.ResetPassword(ctx, u.app.http, panel, email, password, code)
+		if u.win == nil {
+			return
+		}
+		u.win.Update(func() {
+			u.xb.busy.Set(false)
+			if err != nil {
+				u.xb.err.Set(err.Error())
+				return
+			}
+			u.xb.email.Set(email)
+			u.xb.password.Set(password)
+			u.xb.mode.Set(xbModeLogin)
+			u.xb.forgetCode.Set("")
+			u.xb.forgetPassword.Set("")
+			u.toast(i18n.T("密码已重置，请登录", "Password reset; sign in with your new password"))
+		})
+	}()
+}
+
 // xbLogin signs in with the form's fields. autoOn turns takeover on once
 // the provider is in (the first run); the dialog leaves it to the main
 // window's switch.
@@ -224,7 +533,7 @@ func (u *UI) xbLogin(autoOn bool) {
 	if u.app == nil || u.xb.busy.Peek() {
 		return
 	}
-	panel := strings.TrimSpace(u.xb.panel.Peek())
+	panel := u.xbPanel()
 	email := strings.TrimSpace(u.xb.email.Peek())
 	password := u.xb.password.Peek()
 	switch {
@@ -259,6 +568,7 @@ func (u *UI) xbLogin(autoOn bool) {
 			}
 			u.xbApplyAccount(acct)
 			u.xb.lastErr.Set("")
+			u.xb.mode.Set(xbModeLogin)
 			if autoOn {
 				if onErr != nil {
 					u.toast(onErr.Error())
@@ -335,6 +645,9 @@ func (u *UI) xbAccountButton(p *pal, h float32, icon bool) ui.Element {
 			return
 		}
 		u.xb.err.Set("")
+		if !u.xb.sending.Peek() {
+			u.xb.mode.Set(xbModeLogin)
+		}
 		u.xb.dlg.Set(true)
 	})
 	col := ctlFrame(b, p, ctlQuiet, ctlS)
@@ -420,27 +733,52 @@ func (u *UI) xbAccountInfo(p *pal) {
 // xbDialogLogin is the dialog's form when nobody is signed in.
 func (u *UI) xbDialogLogin(p *pal) {
 	x := &u.xb
-	dialogTitle(p, i18n.T("登录 Xboard 账号", "Sign in to Xboard"))
-	ui.Text(i18n.T("输入面板账号和密码，订阅会自动导入为 Provider。登录后自动刷新订阅地址。", "Enter your panel account and password; the subscription is imported as a provider and its link is refreshed after sign-in.")).
-		Style(style.FontSize(textBody), style.LineHeight(leadText), style.TextColor(p.ink2))
-	u.xbFields(p, false)
-	ui.Show(func() bool { return x.err.Get() != "" }, func() {
-		ui.Text(x.err.Get).Style(style.FontSize(textMeta), style.LineHeight(leadText), style.TextColor(p.signal))
+	ui.DynamicOn(x.mode.Get, func(mode string) {
+		switch mode {
+		case xbModeRegister:
+			dialogTitle(p, i18n.T("注册账号", "Create an account"))
+			u.xbRegisterFields(p, false)
+			u.xbError(p)
+			u.xbDialogFoot(p, "xb-dialog-register", i18n.T("注册并登录", "Create account and sign in"),
+				i18n.T("正在注册…", "Creating account…"), func() { u.xbRegister() })
+		case xbModeForget:
+			dialogTitle(p, i18n.T("取回密码", "Forgot password?"))
+			u.xbForgetFields(p, false)
+			u.xbError(p)
+			u.xbDialogFoot(p, "xb-dialog-forget", i18n.T("重置密码", "Reset password"),
+				i18n.T("正在重置…", "Resetting…"), func() { u.xbResetPassword() })
+		default:
+			dialogTitle(p, i18n.T("登录 Xboard 账号", "Sign in to Xboard"))
+			ui.Text(i18n.T("输入面板账号和密码，订阅会自动导入为 Provider。登录后自动刷新订阅地址。", "Enter your panel account and password; the subscription is imported as a provider and its link is refreshed after sign-in.")).
+				Style(style.FontSize(textBody), style.LineHeight(leadText), style.TextColor(p.ink2))
+			u.xbFields(p, false)
+			u.xbError(p)
+			u.xbDialogFoot(p, "xb-dialog-login", i18n.T("登录并导入", "Sign in"),
+				i18n.T("正在登录…", "Signing in…"), func() { u.xbLogin(false) })
+		}
 	})
+}
+
+// xbDialogFoot renders the dialog's Cancel and primary action.
+func (u *UI) xbDialogFoot(p *pal, key, label, busyLabel string, fn func()) {
+	x := &u.xb
 	ui.DynamicOn(x.busy.Get, func(busy bool) {
 		dialogFoot(func() {
-			button(p, i18n.T("取消", "Cancel"), ctlPlain, ctlM).Key("xb-cancel").OnClick(func() { x.dlg.Set(false) })
-			word := i18n.T("登录并导入", "Sign in")
+			cancel := button(p, i18n.T("取消", "Cancel"), ctlPlain, ctlM).Key("xb-cancel").OnClick(func() { x.dlg.Set(false) })
 			if busy {
-				word = i18n.T("正在登录…", "Signing in…")
+				cancel.Disabled(true)
 			}
-			b := button(p, word, ctlPrimary, ctlM).Key("xb-dialog-login")
+			word := label
+			if busy {
+				word = busyLabel
+			}
+			b := button(p, word, ctlPrimary, ctlM).Key(key)
 			if busy {
 				b.Disabled(true).DimDisabled(false).Busy(true)
 			}
 			b.OnClick(func() {
 				if !busy {
-					u.xbLogin(false)
+					fn()
 				}
 			})
 		})

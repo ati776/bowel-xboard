@@ -157,7 +157,7 @@ func spawnWithVPN(a *App, bin string) (core.Process, error) {
 		if err != nil {
 			log.Println("android: VPN permission:", err)
 		}
-		return nil, errors.New(i18n.T("没有允许 Bowel 建立 VPN", "The VPN permission was not given"))
+		return nil, errors.New(i18n.T("没有允许 大水牛Pro 建立 VPN", "The VPN permission was not given"))
 	}
 	args, dir, env := a.core.Args()
 	// The core asks which app opened a connection here (its owner module,
@@ -172,7 +172,7 @@ func spawnWithVPN(a *App, bin string) (core.Process, error) {
 	// VPN routes no IPv6 to the device either way.
 	env = append(env, "SKIP_SYSTEM_IPV6_CHECK=true")
 	pid, err := v.Start(
-		droidvpn.Options{Session: "Bowel", MTU: 1500, OwnerSocket: owners, Excluded: a.settings.Get().VPNExcluded},
+		droidvpn.Options{Session: "大水牛Pro", MTU: 1500, OwnerSocket: owners, Excluded: a.settings.Get().VPNExcluded},
 		droidvpn.Core{Bin: bin, Args: args, Dir: dir, Env: env, Log: filepath.Join(dir, "core.android.log")},
 	)
 	if err != nil {

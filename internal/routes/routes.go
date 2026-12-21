@@ -80,9 +80,9 @@ func ApartFrom(all []Route, taken func(name string) bool) {
 			return taken(Group(*r)) || taken(Auto(*r)) || taken(Backup(*r))
 		}
 		for n := 1; clash(); n++ {
-			r.CoreName = r.Name + " (Bowel)"
+			r.CoreName = r.Name + " (大水牛Pro)"
 			if n > 1 {
-				r.CoreName = fmt.Sprintf("%s (Bowel %d)", r.Name, n)
+				r.CoreName = fmt.Sprintf("%s (大水牛Pro %d)", r.Name, n)
 			}
 		}
 	}

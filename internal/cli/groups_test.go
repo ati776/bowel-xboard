@@ -75,7 +75,7 @@ func TestGroupCommands(t *testing.T) {
 		{[]string{"route", "remove", "Netflix", "--to", "media"}, `delete_route_group {"route":"Netflix","to":"media"}`, "Deleted Netflix; its services and rules went to media"},
 		{[]string{"routing", "Sub"}, `set_routing_source {"source":"Sub"}`, "Now using Sub's routing"},
 		{[]string{"routing", "Sub", "--merge"}, `set_routing_source {"merge":true,"source":"Sub"}`, "Now using Sub's routing"},
-		{[]string{"routing"}, `list_routes {}`, "Using Bowel's own route groups and rules"},
+		{[]string{"routing"}, `list_routes {}`, "Using 大水牛Pro's own route groups and rules"},
 	} {
 		code, out, errOut := run(t, env, c.args...)
 		if code != ExitOK || last() != c.call || !strings.Contains(out, c.says) {

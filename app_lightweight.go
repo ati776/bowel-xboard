@@ -65,7 +65,7 @@ func (a *App) releaseInterface() (released, held bool) {
 
 // held says whether something besides the main window uses the interface:
 // another window of the app's, as 设置 or the menu bar panel, or another
-// Bowel waiting for an answer to what it offers. On the main thread.
+// 大水牛Pro waiting for an answer to what it offers. On the main thread.
 func (u *UI) held() bool {
 	for _, w := range mygo.Windows() {
 		if w != u.win {

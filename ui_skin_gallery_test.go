@@ -140,7 +140,7 @@ func writePlain(t *testing.T, path string) {
 
 // TestSkinGalleryInstallRemove: from Settings → 皮肤, the gallery opens on
 // a signed index with its previews; a pack downloads, shows under
-// 下载的皮肤 and is removed; a pack for a newer Bowel can't be installed.
+// 下载的皮肤 and is removed; a pack for a newer 大水牛Pro can't be installed.
 // With MOHO_SHOTS set, it saves each step.
 func TestSkinGalleryInstallRemove(t *testing.T) {
 	g := newTestGallery(t, []testPack{
@@ -154,7 +154,7 @@ func TestSkinGalleryInstallRemove(t *testing.T) {
 			tags:  []any{"cool", "grid"}},
 		{id: "far-future", version: "1.0.0", minApp: "9.0.0", look: "neon", accent: "#FF3FA4",
 			names: map[string]any{"zh": "未来", "en": "Far Future"},
-			notes: map[string]any{"zh": "要更新的 Bowel", "en": "Needs a newer Bowel"},
+			notes: map[string]any{"zh": "要更新的 大水牛Pro", "en": "Needs a newer 大水牛Pro"},
 			tags:  []any{"dark"}},
 	})
 
@@ -209,7 +209,7 @@ func TestSkinGalleryInstallRemove(t *testing.T) {
 	}
 	// The previews come in one by one.
 	pump("the previews", func() bool { return len(skinGal.st.Peek().previews) == 3 })
-	for _, want := range []string{"夜樱", "蓝图 Pro", "未来", "需要 Bowel 9.0.0", "v1.2.0"} {
+	for _, want := range []string{"夜樱", "蓝图 Pro", "未来", "需要 大水牛Pro 9.0.0", "v1.2.0"} {
 		if !tt.HasText(want) {
 			t.Errorf("the gallery lacks %q: %q", want, tt.Texts())
 		}
@@ -257,11 +257,11 @@ func TestSkinGalleryInstallRemove(t *testing.T) {
 	}
 	shot(t, tt, "skin-gallery-3-listed")
 
-	// Installing the pack for a newer Bowel is refused by the store too.
+	// Installing the pack for a newer 大水牛Pro is refused by the store too.
 	for _, e := range skinGal.st.Peek().idx.Packs {
 		if e.ID == "far-future" {
 			if err := st.Install(context.Background(), e); err == nil {
-				t.Error("a pack for Bowel 9.0.0 installs on 0.4.13")
+				t.Error("a pack for 大水牛Pro 9.0.0 installs on 0.4.13")
 			}
 		}
 	}
@@ -628,7 +628,7 @@ func openGallery(u *UI, tt *ui.Tester, st *skingallery.Store) {
 }
 
 // The dialog reads the index, shows each pack with its preview, and
-// downloads one; a pack for a newer Bowel says so. Closed, it goes.
+// downloads one; a pack for a newer 大水牛Pro says so. Closed, it goes.
 func TestGalleryDialogDownloads(t *testing.T) {
 	g := newTestGallery(t, []testPack{
 		{id: "sakura-night", version: "1.2.0", minApp: "0.4.0", plain: true, accent: "#E85D8E",
@@ -654,7 +654,7 @@ func TestGalleryDialogDownloads(t *testing.T) {
 		t.Fatal(err)
 	}
 	pump("the preview", func() bool { return len(skinGal.st.Peek().previews) == 1 })
-	for _, want := range []string{"夜樱", "蓝图 Pro", "未来", "需要 Bowel 9.0.0", "v1.2.0", "seasonal", "刷新"} {
+	for _, want := range []string{"夜樱", "蓝图 Pro", "未来", "需要 大水牛Pro 9.0.0", "v1.2.0", "seasonal", "刷新"} {
 		if !tt.HasText(want) {
 			t.Errorf("the gallery lacks %q: %q", want, tt.Texts())
 		}
@@ -832,7 +832,7 @@ func TestGalleryDialogLostAnswer(t *testing.T) {
 }
 
 // The dialog keeps what it shows inside its panel at every window size
-// Bowel allows (#501): each card, 刷新 and 关闭, and the list with its
+// 大水牛Pro allows (#501): each card, 刷新 and 关闭, and the list with its
 // scroll bar, the list starting under the title and its note.
 func TestGalleryDialogFits(t *testing.T) {
 	var packs []testPack

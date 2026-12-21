@@ -190,7 +190,7 @@ func (u *UI) anaDetail(p *pal, w float32) {
 					Style(s.FontSize(textLabel), s.FontWeight(600), s.LetterSpacing(trackKicker), s.TextColor(p.mute), s.Shrink(1), s.MinWidth(0))
 				ui.Show(func() bool { return since() != "" }, func() {
 					ui.Text(since).Style(s.FontSize(textLabel), s.TextColor(p.mute), s.NoWrap(true), s.NoShrink(true)).
-						Tooltip(i18n.T("Bowel 启动后才开始按时间记录流量", "Bowel records traffic by time only since it started"))
+						Tooltip(i18n.T("大水牛Pro 启动后才开始按时间记录流量", "大水牛Pro records traffic by time only since it started"))
 				})
 			})
 			rng().Style(s.NoShrink(true))

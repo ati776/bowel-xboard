@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// The pages that tell people which macOS Bowel needs say the version the
+// The pages that tell people which macOS 大水牛Pro needs say the version the
 // app bundle asks for (LSMinimumSystemVersion): mygo.json's
 // macos.minimumSystemVersion, or else MyGo's default, the oldest macOS Go's
 // programs run on. When they said an older one, Intel Macs on it installed

@@ -5,7 +5,7 @@ package main
 // pack's service is built as a built-in is (routes.Packs): its apps and
 // sites reach the core as the routing's lines, with the user's rules, and
 // its rule sets are rule sets like any other, in the rule-set store, which
-// the core reads and Bowel updates daily. A group pack is several such
+// the core reads and 大水牛Pro updates daily. A group pack is several such
 // services and the group they came with. Nothing here is a
 // second way into the core.
 

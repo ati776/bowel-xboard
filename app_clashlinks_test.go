@@ -18,8 +18,8 @@ import (
 type fakeSchemes struct {
 	apps   map[string]string // id → name, installed
 	now    string
-	stays  bool // takes Bowel's word and keeps what it had, as Windows does after a choice in its settings
-	sticky bool // a Mac: Bowel keeps what no other app takes
+	stays  bool // takes 大水牛Pro's word and keeps what it had, as Windows does after a choice in its settings
+	sticky bool // a Mac: 大水牛Pro keeps what no other app takes
 	log    []string
 }
 
@@ -239,7 +239,7 @@ func TestClashLinksSetting(t *testing.T) {
 		{"off-sole", ClashLinksView{Can: true, Ours: true}, "不会添加任何东西"},
 		{"on", ClashLinksView{Can: true, Asked: true, Ours: true}, "确认后才添加"},
 		{"lost", ClashLinksView{Can: true, Asked: true, By: "Clash Verge"}, "已被 Clash Verge 接管"},
-		{"lost-unnamed", ClashLinksView{Can: true, Asked: true}, "系统现在不再用 Bowel"},
+		{"lost-unnamed", ClashLinksView{Can: true, Asked: true}, "系统现在不再用 大水牛Pro"},
 		{"none", ClashLinksView{}, "这个版本不登记链接"},
 	} {
 		u := snapUI()
@@ -250,7 +250,7 @@ func TestClashLinksSetting(t *testing.T) {
 		if !hasTextPart(tt, c.want) {
 			t.Errorf("%s: %q", c.name, tt.Texts())
 		}
-		sw, ok := tt.AccessByRole(ui.RoleSwitch, "用 Bowel 打开 clash:// 链接")
+		sw, ok := tt.AccessByRole(ui.RoleSwitch, "用 大水牛Pro 打开 clash:// 链接")
 		if !ok || sw.Disabled != !c.v.Can {
 			t.Errorf("%s: switch %v %+v", c.name, ok, sw)
 		}

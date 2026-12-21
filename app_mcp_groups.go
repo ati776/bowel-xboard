@@ -132,7 +132,7 @@ func restorableViews(p routes.Plan) []map[string]string {
 			v["deleted"] = rec.At.UTC().Format(time.RFC3339)
 		}
 		if p.Uninstalled(id) {
-			v["needs"] = "its group pack, deleted with it: the user restores it in Bowel's window, where they confirm the pack"
+			v["needs"] = "its group pack, deleted with it: the user restores it in 大水牛Pro's window, where they confirm the pack"
 		}
 		out = append(out, v)
 	}
@@ -226,8 +226,8 @@ func (a *App) groupViews(only string) []groupView {
 // config's own are in use: it would not show.
 func (a *App) ownRouting() error {
 	if a.importedNow() != nil {
-		return errors.New(i18n.T("正在使用导入配置自带的路由组：路由组、它们的顺序、节点策略和测速站点都由那份配置决定。select 类型的组仍可选成员（bowel route use、select_node）。先改回 Bowel 自己的路由（bowel routing bowel、set_routing_source），才能管理路由组。",
-			"An imported config's own route groups are in use: the groups, their order, strategies and test sites are that config's. A select group can still be given a member (bowel route use, select_node). Switch back to Bowel's own routing first (bowel routing bowel, set_routing_source) to manage route groups."))
+		return errors.New(i18n.T("正在使用导入配置自带的路由组：路由组、它们的顺序、节点策略和测速站点都由那份配置决定。select 类型的组仍可选成员（bowel route use、select_node）。先改回 大水牛Pro 自己的路由（bowel routing bowel、set_routing_source），才能管理路由组。",
+			"An imported config's own route groups are in use: the groups, their order, strategies and test sites are that config's. A select group can still be given a member (bowel route use, select_node). Switch back to 大水牛Pro's own routing first (bowel routing bowel, set_routing_source) to manage route groups."))
 	}
 	return nil
 }
@@ -702,7 +702,7 @@ func (a *App) routeGroupTools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "list_route_groups", Title: "Route groups and their strategies", ReadOnly: true,
-			Description: "Every route group as it is set up, in the order rules apply: the first group with a rule that matches takes a connection, and default, which takes what no group's rules match, is last. For each: id, name and position; builtin (shipped with Bowel) or the user's; fixed groups (default, direct, reject) always exist and keep their names. Its strategy: mode auto (the fastest node of a range of regions, providers and hand-picked nodes, by delay or by download speed; exceptNodes says whether to leave the picked nodes out), order (the first node that works of a backup list) or fixed (one node); direct says its traffic goes out without a node now, the strategy being kept. Its exit lock, the node it uses now, its test sites (the main one first: its nodes' delays and the automatic choice go by it), its services and the user's rules sending traffic to it. With route, that group only. Under an imported config's own routing the groups are that config's: see imported, and list_routes.",
+			Description: "Every route group as it is set up, in the order rules apply: the first group with a rule that matches takes a connection, and default, which takes what no group's rules match, is last. For each: id, name and position; builtin (shipped with 大水牛Pro) or the user's; fixed groups (default, direct, reject) always exist and keep their names. Its strategy: mode auto (the fastest node of a range of regions, providers and hand-picked nodes, by delay or by download speed; exceptNodes says whether to leave the picked nodes out), order (the first node that works of a backup list) or fixed (one node); direct says its traffic goes out without a node now, the strategy being kept. Its exit lock, the node it uses now, its test sites (the main one first: its nodes' delays and the automatic choice go by it), its services and the user's rules sending traffic to it. With route, that group only. Under an imported config's own routing the groups are that config's: see imported, and list_routes.",
 			Input:       obj(map[string]any{"route": routeArg}),
 			Run: func(ctx context.Context, s *mcp.Session, raw json.RawMessage) (any, error) {
 				var p struct{ Route string }
@@ -711,7 +711,7 @@ func (a *App) routeGroupTools() []mcp.Tool {
 				}
 				if a.importedNow() != nil {
 					out := map[string]any{"groups": []groupView{}, "routing": a.routingView(),
-						"note": "An imported config's own route groups are in use; Bowel's own are kept for when its routing is used again (set_routing_source)."}
+						"note": "An imported config's own route groups are in use; 大水牛Pro's own are kept for when its routing is used again (set_routing_source)."}
 					if v := a.snapshot().Imported; v != nil {
 						out["imported"] = mcpImported(v)
 					}
@@ -875,7 +875,7 @@ func (a *App) routeGroupTools() []mcp.Tool {
 		},
 		{
 			Name: "restore_route_group", Title: "Restore a deleted route group",
-			Description: "Brings back a route group that was deleted (list_route_groups gives them as restorable): its id, name and colour, and its built-in services with the user's rules in them, wherever they went. A group deleted within the last 90 days (restorable gives when) also gets back its name, node strategy, exit lock and QUIC blocking, and its place after the group that was before it; nodes of the strategy that are gone are left out. Otherwise it comes back on the fastest of every node, in its place among the built-in groups. The user's own rules that were in it, handed to another group when it was deleted, stay there unless moveRulesBack, and the other groups don't change. Test sites are the default ones. A group pack's group can come back too, within the 90 days, with the pack's services; one whose pack was deleted with it (restorable says needs) only in Bowel's window, where the user confirms the pack again.",
+			Description: "Brings back a route group that was deleted (list_route_groups gives them as restorable): its id, name and colour, and its built-in services with the user's rules in them, wherever they went. A group deleted within the last 90 days (restorable gives when) also gets back its name, node strategy, exit lock and QUIC blocking, and its place after the group that was before it; nodes of the strategy that are gone are left out. Otherwise it comes back on the fastest of every node, in its place among the built-in groups. The user's own rules that were in it, handed to another group when it was deleted, stay there unless moveRulesBack, and the other groups don't change. Test sites are the default ones. A group pack's group can come back too, within the 90 days, with the pack's services; one whose pack was deleted with it (restorable says needs) only in 大水牛Pro's window, where the user confirms the pack again.",
 			Input:       obj(map[string]any{"route": str("The deleted group, by id (ai, media, dev; others as restorable gives them) or name."), "moveRulesBack": map[string]any{"type": "boolean", "description": "Also move back the user's own rules handed to another group when it was deleted, those still there."}}, "route"),
 			Run: func(ctx context.Context, s *mcp.Session, raw json.RawMessage) (any, error) {
 				var p struct {
@@ -893,7 +893,7 @@ func (a *App) routeGroupTools() []mcp.Tool {
 					return nil, err
 				}
 				if a.settings.Get().Routing.Uninstalled(id) {
-					return nil, errors.New(i18n.T("这个路由组是和分组包一起删除的，要重新导入分组包：请在 Bowel 的路由组里点「恢复分组」并确认", "This route group was deleted with its group pack, which has to be imported again: use Restore groups in Bowel's route groups, and confirm there"))
+					return nil, errors.New(i18n.T("这个路由组是和分组包一起删除的，要重新导入分组包：请在 大水牛Pro 的路由组里点「恢复分组」并确认", "This route group was deleted with its group pack, which has to be imported again: use Restore groups in 大水牛Pro's route groups, and confirm there"))
 				}
 				live := liveNodes(a.snapshot())
 				_, err = a.editGroups(ctx, s, words{"恢复路由组", "Restore a route group"}, func(old, next settings.Settings) string {
@@ -1048,7 +1048,7 @@ func (a *App) routeGroupTools() []mcp.Tool {
 		},
 		{
 			Name: "set_routing_source", Title: "Choose whose routing is used", Destructive: true,
-			Description: "Chooses whose route groups and rules are used: Bowel's own (source bowel), or those of a provider whose config has groups and rules of its own (source: its id or name, as list_providers gives them). Either way the other is kept, for coming back. With merge the two are used together: the user's own rules, rule sets and service packs first, in Bowel's route groups, and the provider's rules for what they leave; Bowel's built-in services then leave their traffic to the provider's rules unless the user turns one on. Open connections are closed so that they reconnect the new way.",
+			Description: "Chooses whose route groups and rules are used: 大水牛Pro's own (source bowel), or those of a provider whose config has groups and rules of its own (source: its id or name, as list_providers gives them). Either way the other is kept, for coming back. With merge the two are used together: the user's own rules, rule sets and service packs first, in 大水牛Pro's route groups, and the provider's rules for what they leave; 大水牛Pro's built-in services then leave their traffic to the provider's rules unless the user turns one on. Open connections are closed so that they reconnect the new way.",
 			Input: obj(map[string]any{"source": str("bowel, or a provider's id or name."),
 				"merge": map[string]any{"type": "boolean", "description": "Merge: the provider's routing goes under the user's own rules. Without it, it takes their place (default false)."}}, "source"),
 			Run: func(ctx context.Context, s *mcp.Session, raw json.RawMessage) (any, error) {

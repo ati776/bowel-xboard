@@ -51,7 +51,7 @@ func (u *UI) takeoverWays(p *pal) {
 					status = i18n.T("接管失败 · ", "Takeover failed · ") + t.System.Detail
 				}
 				return [][2]string{{i18n.T("状态", "Status"), status}, {i18n.T("地址", "Address"), fmt.Sprintf("HTTP / HTTPS / SOCKS → 127.0.0.1:%d", t.Port)},
-					{i18n.T("自检", "Self-check"), i18n.T("每 2 秒确认系统代理仍指向 Bowel", "Checks every 2 seconds that the system proxy still points at Bowel")}, {i18n.T("不走代理", "Bypass"), strings.Join(t.Bypass, ", ")}}
+					{i18n.T("自检", "Self-check"), i18n.T("每 2 秒确认系统代理仍指向 大水牛Pro", "Checks every 2 seconds that the system proxy still points at 大水牛Pro")}, {i18n.T("不走代理", "Bypass"), strings.Join(t.Bypass, ", ")}}
 			})
 		}, func() {
 			appSwitch(p, func() bool { t := tk(); return t.On && t.System.Wanted }, func(on bool) {

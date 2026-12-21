@@ -38,7 +38,7 @@ func askStopLeftCore() bool {
 	if err != nil {
 		return false
 	}
-	title, _ := windows.UTF16PtrFromString("Bowel")
+	title, _ := windows.UTF16PtrFromString("大水牛Pro")
 	const idYes = 6
 	r, err := windows.MessageBox(0, text, title,
 		windows.MB_YESNO|windows.MB_ICONWARNING|windows.MB_DEFBUTTON2|windows.MB_SETFOREGROUND|windows.MB_TOPMOST)

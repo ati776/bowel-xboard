@@ -411,7 +411,7 @@ func (r *linkReceiver) post(w http.ResponseWriter, req *http.Request) {
 	}
 	r.mu.Unlock()
 	if err == nil {
-		r.answer(w, 200, r.page(recvPageOpts{msg: i18n.T("已添加到 Bowel，可以关掉这个页面了。", "Added to Bowel. You can close this page."), noForm: true}))
+		r.answer(w, 200, r.page(recvPageOpts{msg: i18n.T("已添加到 大水牛Pro，可以关掉这个页面了。", "Added to 大水牛Pro. You can close this page."), noForm: true}))
 		r.stop(recvAdded)
 		return
 	}
@@ -459,10 +459,10 @@ func (r *linkReceiver) page(o recvPageOpts) string {
 	}
 	title := o.title
 	if title == "" {
-		title = i18n.T("发送到 Bowel", "Send to Bowel")
+		title = i18n.T("发送到 大水牛Pro", "Send to 大水牛Pro")
 	}
 	return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-		`<title>Bowel</title><style>` + recvCSS + `</style></head><body><main><h1>` + e(title) + `</h1>` + note + fields + o.body + `</main></body></html>`
+		`<title>大水牛Pro</title><style>` + recvCSS + `</style></head><body><main><h1>` + e(title) + `</h1>` + note + fields + o.body + `</main></body></html>`
 }
 
 const recvCSS = `body{font:16px/1.45 system-ui,sans-serif;margin:0;padding:24px 16px;background:#f6f4ef;color:#1d1c1a}` +

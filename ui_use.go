@@ -2,7 +2,7 @@ package main
 
 // How a provider's config is used when it brings route groups and rules of
 // its own: merged under the user's, in place of them, or not at all. The
-// same question as what another Bowel sends (ui_nearby.go) and what the pack
+// same question as what another 大水牛Pro sends (ui_nearby.go) and what the pack
 // library has (ui_pack_stock.go), in one dialog for every screen. Unlike
 // those, nothing is copied: the config stays the subscription's, so its
 // updates come in and it goes with it.
@@ -135,7 +135,7 @@ func (u *UI) provUseDialog(p *pal) {
 					ui.Textf(i18n.T("现在用着「%s」的规则，会换成这一份。", "The rules of “%s” are in use now; these take their place."), other).Style(style.FontSize(textMeta), style.TextColor(p.ink2))
 				})
 			}
-			ui.Text(i18n.T("DNS、TUN 和本机端口仍用 Bowel 的设置。", "DNS, TUN and local ports stay as set in Bowel.")).Style(style.FontSize(textMeta), style.TextColor(p.mute))
+			ui.Text(i18n.T("DNS、TUN 和本机端口仍用 大水牛Pro 的设置。", "DNS, TUN and local ports stay as set in 大水牛Pro.")).Style(style.FontSize(textMeta), style.TextColor(p.mute))
 			dialogFoot(func() {
 				button(p, i18n.T("取消", "Cancel"), ctlPlain, ctlM).Key("use-no").OnClick(func() { pr.useOpen.Set(false) })
 				button(p, i18n.T("确定", "OK"), ctlPrimary, ctlM).Key("use-yes").OnClick(func() {

@@ -1,8 +1,8 @@
 package main
 
 // Opening from the pack gallery what is here already (routes.Stock,
-// docs/pack-format.md §6): a route group or service Bowel ships, or an
-// installed pack. As with a configuration from a nearby Bowel, it is merged
+// docs/pack-format.md §6): a route group or service 大水牛Pro ships, or an
+// installed pack. As with a configuration from a nearby 大水牛Pro, it is merged
 // in or takes the place of what is here, for that group or service alone.
 
 import (
@@ -25,7 +25,7 @@ type packStock struct {
 	routes.Stock
 	routes.Drift
 	Name string
-	Pack string // an installed pack's id; "" for what Bowel ships
+	Pack string // an installed pack's id; "" for what 大水牛Pro ships
 	// New are the services the gallery's version of an installed group pack
 	// has and this one lacks, which merging adds: their ids in the pack and
 	// their names.

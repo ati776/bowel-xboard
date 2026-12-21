@@ -31,7 +31,7 @@ type hotkeyState struct {
 var (
 	registerHotkey = func(acc string, fn func()) error {
 		return mygo.GlobalShortcut.RegisterWith(acc, mygo.GlobalShortcutOptions{
-			Description: i18n.T("显示或隐藏 Bowel", "Show or hide Bowel"),
+			Description: i18n.T("显示或隐藏 大水牛Pro", "Show or hide 大水牛Pro"),
 			OnKeys: func(keys string) { // Wayland: the desktop picks the keys
 				if keys == "" {
 					log.Printf("hotkey: the desktop bound no keys to %s", acc)

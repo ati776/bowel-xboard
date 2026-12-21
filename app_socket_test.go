@@ -26,7 +26,7 @@ func TestSocketDir(t *testing.T) {
 	if filepath.Dir(def) != profile || len(filepath.Base(def)) != 8 {
 		t.Errorf("the default data folder's: %s", def)
 	}
-	if got := windowsSocketDir(`c:\users\ME\appdata\roaming\Bowel\`, d); got != def {
+	if got := windowsSocketDir(`c:\users\ME\appdata\roaming\大水牛Pro\`, d); got != def {
 		t.Errorf("the same folder written otherwise: %s, want %s", got, def)
 	}
 	seen := map[string]bool{def: true}
@@ -116,7 +116,7 @@ func TestSocketsLeaveAppData(t *testing.T) {
 	}
 	defer old.Close()
 	if !running(data) {
-		t.Error("an older Bowel serving the data folder, not running")
+		t.Error("an older 大水牛Pro serving the data folder, not running")
 	}
 	dropOlderSocket(olderCLISocket(data))
 	if _, err := os.Stat(olderCLISocket(data)); err != nil {

@@ -1,7 +1,7 @@
 package main
 
 // 活动: three sources side by side, each a word of the page's head —
-// 连接, every connection Bowel carries; 日志, the core's log; and 设备, who
+// 连接, every connection 大水牛Pro carries; 日志, the core's log; and 设备, who
 // uses the gateway, where there can be one. The connections have a filter
 // (ui_activity_filter.go), the result's title with its 断开, and a
 // virtualized table whose rows open into their detail. While the page
@@ -939,11 +939,11 @@ func (u *UI) actTable(p *pal) {
 				// has yet to list, or traffic a moment ago, went through bowel.
 				ui.Text(func() string {
 					if u.trafficSeen() {
-						return i18n.T("现在没有经过 Bowel 的连接", "No connections through Bowel right now")
+						return i18n.T("现在没有经过 大水牛Pro 的连接", "No connections through 大水牛Pro right now")
 					}
-					return i18n.T("流量现在不经过 Bowel", "Traffic isn’t going through Bowel")
+					return i18n.T("流量现在不经过 大水牛Pro", "Traffic isn’t going through 大水牛Pro")
 				}).Style(style.FontSize(textSection), style.FontWeight(600), style.TextColor(p.ink2))
-				ui.Text(i18n.T("开启接管后，经过 Bowel 的连接会显示在这里。", "Turn on Takeover, and connections through Bowel show up here.")).Style(style.FontSize(textBody), style.TextColor(p.mute))
+				ui.Text(i18n.T("开启接管后，经过 大水牛Pro 的连接会显示在这里。", "Turn on Takeover, and connections through 大水牛Pro show up here.")).Style(style.FontSize(textBody), style.TextColor(p.mute))
 				btn(p, u.homeTab("去主控开启 →", "Turn on in Control →", "去总控开启 →", "Turn on in Control →")).Style(style.Margin(10, 0, 0, 0)).OnClick(func() { u.page.Set("home") })
 			}, func() {
 				ui.Text(i18n.T("没有符合条件的连接", "No matching connections")).Style(style.FontSize(textBody), style.TextColor(p.mute))
@@ -1680,7 +1680,7 @@ func (u *UI) actDevSrc() *actSrc {
 		example:  i18n.T("也可以直接在框里输入名字、IP、MAC，或 via:手动", "Or type a name, IP or MAC in the bar, or via:manual"),
 		note: func(f string) string {
 			if f == "via" {
-				return i18n.T("自动：地址由 Bowel 分配；手动：在设备上把网关指向这里", "Automatic: Bowel gave it its address; manual: pointed here on the device")
+				return i18n.T("自动：地址由 大水牛Pro 分配；手动：在设备上把网关指向这里", "Automatic: 大水牛Pro gave it its address; manual: pointed here on the device")
 			}
 			return ""
 		},

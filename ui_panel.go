@@ -92,8 +92,8 @@ func (u *UI) panelView() {
 			u.panelMode(p)
 			panelRule(p)
 			u.panelCopyProxy(p)
-			panelCmd(p, "open", i18n.T("打开 Bowel", "Open Bowel"), shortcutLabel("O")).OnClick(func() { u.panelShow(nil) })
-			panelCmd(p, "quit", i18n.T("退出 Bowel", "Quit Bowel"), shortcutLabel("Q")).OnClick(u.askQuit)
+			panelCmd(p, "open", i18n.T("打开 大水牛Pro", "Open 大水牛Pro"), shortcutLabel("O")).OnClick(func() { u.panelShow(nil) })
+			panelCmd(p, "quit", i18n.T("退出 大水牛Pro", "Quit 大水牛Pro"), shortcutLabel("Q")).OnClick(u.askQuit)
 		})
 	})
 }
@@ -249,13 +249,13 @@ func (u *UI) panelNodes(p *pal) {
 			note := ""
 			switch {
 			case !s.Takeover.On && !seen.Get():
-				note = i18n.T("流量不经过 Bowel", "Traffic isn’t going through Bowel")
+				note = i18n.T("流量不经过 大水牛Pro", "Traffic isn’t going through 大水牛Pro")
 			case s.Mode == "direct":
 				note = i18n.T("直连模式：不经过任何节点", "Direct mode: no node is used")
 			case r.ID == "default" && r.Direct && !s.byConfig(r.ID):
-				note = i18n.T("没命中规则的流量直接连接 · 在 Bowel 里可以改", "Traffic no rule matches goes direct · Change it in Bowel")
+				note = i18n.T("没命中规则的流量直接连接 · 在 大水牛Pro 里可以改", "Traffic no rule matches goes direct · Change it in 大水牛Pro")
 			case len(s.Nodes) == 0:
-				note = i18n.T("还没有节点 · 在 Bowel 里添加提供商", "No nodes yet · Add a provider in Bowel")
+				note = i18n.T("还没有节点 · 在 大水牛Pro 里添加提供商", "No nodes yet · Add a provider in 大水牛Pro")
 			case r.Reject:
 				note = noNodeWord(r)
 			case r.ID == "" || r.Direct:
@@ -272,7 +272,7 @@ func (u *UI) panelNodes(p *pal) {
 				return
 			}
 			if k.seen {
-				ui.Text(i18n.T("只有代理指向 Bowel 端口的应用经过 Bowel", "Only apps pointed at Bowel’s port go through it")).Style(style.FontSize(textMeta), style.TextColor(p.mute), style.Margin(2, 10, 4, 10))
+				ui.Text(i18n.T("只有代理指向 大水牛Pro 端口的应用经过 大水牛Pro", "Only apps pointed at 大水牛Pro’s port go through it")).Style(style.FontSize(textMeta), style.TextColor(p.mute), style.Margin(2, 10, 4, 10))
 			}
 			if k.imported {
 				// An imported config's group: its members, made again as

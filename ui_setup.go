@@ -175,7 +175,9 @@ func setupTitle[K, T string | func() string](p *pal, kick K, title T, lede strin
 	size := func() float32 { return map[bool]float32{false: 52, true: 34}[onPhone()] }
 	track := func() float32 { return map[bool]float32{false: -1.1, true: -.6}[onPhone()] }
 	disp(ui.Text(strOf(title)), p).Style(style.FontSize(size), style.FontWeight(600), style.LetterSpacing(track), style.TextColor(p.ink), style.Margin(12, 0, 0, 0), style.Balance(true)).ContentTransition(morphText)
-	ui.Text(lede).Style(style.FontSize(textRow), style.TextColor(p.ink2), style.Margin(12, 0, 0, 0))
+	if lede != "" {
+		ui.Text(lede).Style(style.FontSize(textRow), style.TextColor(p.ink2), style.Margin(12, 0, 0, 0))
+	}
 }
 
 // ---- Step one: a source ----
@@ -315,17 +317,17 @@ func (u *UI) setupReady(p *pal) {
 	u.setupOnBtn(p)
 }
 
-// setupOnLede is what turning Bowel on does.
+// setupOnLede is what turning 大水牛Pro on does.
 func setupOnLede() string {
 	if onMobile {
-		return i18n.T("开启后，所有应用都会通过 Bowel 上网。首次需要在系统弹窗里允许。", "Once on, all apps go online through Bowel. Allow it in the system dialog the first time.")
+		return i18n.T("开启后，所有应用都会通过 大水牛Pro 上网。首次需要在系统弹窗里允许。", "Once on, all apps go online through 大水牛Pro. Allow it in the system dialog the first time.")
 	}
-	return i18n.T("开启后，浏览器和大多数应用会通过 Bowel 上网。", "Once on, browsers and most apps go online through Bowel.")
+	return i18n.T("开启后，浏览器和大多数应用会通过 大水牛Pro 上网。", "Once on, browsers and most apps go online through 大水牛Pro.")
 }
 
-// setupOnBtn turns Bowel on: the system proxy, or a phone's VPN.
+// setupOnBtn turns 大水牛Pro on: the system proxy, or a phone's VPN.
 func (u *UI) setupOnBtn(p *pal) {
-	label := i18n.T("开启 Bowel", "Turn on Bowel")
+	label := i18n.T("开启 大水牛Pro", "Turn on 大水牛Pro")
 	h := float32(ctlL)
 	if onMobile {
 		h = ctlTouch
@@ -358,6 +360,10 @@ func (u *UI) setupOnBtn(p *pal) {
 // ---- The foot: where you are, and the way out ----
 
 func (u *UI) setupFoot(p *pal, ready bool) {
+	if !ready && !u.xb.manual.Get() {
+		u.setup.foot = ui.Element{}
+		return
+	}
 	word, skip := i18n.T("添加节点", "Add nodes"), i18n.T("稍后再添加", "Add one later")
 	if ready {
 		word, skip = i18n.T("开启", "Turn on"), i18n.T("暂不开启，先进入主界面", "Not now, open the main window")

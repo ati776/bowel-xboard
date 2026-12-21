@@ -447,7 +447,7 @@ func BuildConfig(in Input) ([]byte, error) {
 		}
 		for name, p := range im.ProxyProviders {
 			if _, taken := providers[name]; taken {
-				return nil, fmt.Errorf(i18n.T("「%s」这个名字是 Bowel 自己用的", "The name %s is Bowel's own"), name)
+				return nil, fmt.Errorf(i18n.T("「%s」这个名字是 大水牛Pro 自己用的", "The name %s is 大水牛Pro's own"), name)
 			}
 			providers[name] = p
 			use = append(use, name) // the probe has to reach these nodes too
@@ -470,7 +470,7 @@ func BuildConfig(in Input) ([]byte, error) {
 			for _, name := range im.ProviderNames() {
 				p := im.ProxyProviders[name]
 				if _, taken := providers[name]; taken {
-					return nil, fmt.Errorf(i18n.T("「%s」这个名字是 Bowel 自己用的", "The name %s is Bowel's own"), name)
+					return nil, fmt.Errorf(i18n.T("「%s」这个名字是 大水牛Pro 自己用的", "The name %s is 大水牛Pro's own"), name)
 				}
 				providers[name] = p
 				probed = append(probed, name)
@@ -887,7 +887,7 @@ func templateRouting(in Input, o Options, dev devnet.Overlay, cfg map[string]any
 	if in.Below != nil {
 		for name, p := range in.Below.RuleProviders {
 			if _, taken := given[name]; taken {
-				return nil, nil, fmt.Errorf(i18n.T("「%s」这个名字是 Bowel 自己用的", "The name %s is Bowel's own"), name)
+				return nil, nil, fmt.Errorf(i18n.T("「%s」这个名字是 大水牛Pro 自己用的", "The name %s is 大水牛Pro's own"), name)
 			}
 			given[name] = p
 		}

@@ -36,7 +36,7 @@ func TestSetupFirstStep(t *testing.T) {
 		tt.Advance(2 * time.Second)
 		suffix := map[bool]string{false: "", true: "-dark"}[dark]
 		shot(t, tt, "setup-add"+suffix)
-		for _, s := range []string{"欢迎使用 Bowel", "为开发者，一通到底", "扫码", "选择文件…", "添加", "稍后再添加", "设置"} {
+		for _, s := range []string{"欢迎使用 大水牛Pro", "为开发者，一通到底", "扫码", "选择文件…", "添加", "稍后再添加", "设置"} {
 			if !tt.HasText(s) {
 				t.Errorf("first step lacks %q: %q", s, tt.Texts())
 			}
@@ -145,7 +145,7 @@ func TestSetupSecondStep(t *testing.T) {
 		tt.Advance(2 * time.Second)
 		suffix := map[bool]string{false: "", true: "-dark"}[dark]
 		shot(t, tt, "setup-ready"+suffix)
-		for _, s := range []string{"个节点已就绪", "来自 服务商 A", "开启 Bowel", "暂不开启，先进入主界面"} {
+		for _, s := range []string{"个节点已就绪", "来自 服务商 A", "开启 大水牛Pro", "暂不开启，先进入主界面"} {
 			if !tt.HasText(s) {
 				t.Errorf("second step lacks %q: %q", s, tt.Texts())
 			}
@@ -189,7 +189,7 @@ func TestSetupAsksAboutAConfigsRouting(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !tt.HasText("这份配置带 2 个路由组、5 条规则") || !tt.HasText("使用方式…") || !tt.HasText("开启 Bowel") {
+	if !tt.HasText("这份配置带 2 个路由组、5 条规则") || !tt.HasText("使用方式…") || !tt.HasText("开启 大水牛Pro") {
 		t.Errorf("the line doesn't lead back to it: %q", tt.Texts())
 	}
 	u.editSnap(func(s *Snapshot) { s.Providers[0].Routing.InUse, s.Providers[0].Routing.Below = true, true })

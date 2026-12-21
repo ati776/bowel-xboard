@@ -27,7 +27,7 @@ func (u *UI) uwpRow(p *pal) {
 		})
 		optShow(func() bool { s := st(); return s != nil && s.Added > 0 }, func() {
 			u.uwpAction(p, "uwp-undo", i18n.T("撤销", "Undo"),
-				i18n.T("已撤销 Bowel 允许的 UWP 应用", "Undid the UWP apps Bowel allowed"), func() error { return u.app.uwpUndo() })
+				i18n.T("已撤销 大水牛Pro 允许的 UWP 应用", "Undid the UWP apps 大水牛Pro allowed"), func() error { return u.app.uwpUndo() })
 		})
 	})
 }

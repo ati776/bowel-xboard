@@ -57,9 +57,9 @@ func toolSub(id string) string {
 func toolStateWord(s string) string {
 	switch s {
 	case devtools.On:
-		return i18n.T("走 Bowel", "Via Bowel")
+		return i18n.T("走 大水牛Pro", "Via 大水牛Pro")
 	case devtools.Off:
-		return i18n.T("不走", "Not via Bowel")
+		return i18n.T("不走", "Not via 大水牛Pro")
 	case devtools.Other:
 		return i18n.T("走别的代理", "Another proxy")
 	case devtools.Stale:
@@ -87,15 +87,15 @@ func (u *UI) toolWhy(t devtools.Tool) string {
 	case t.Pending:
 		return i18n.T("配置已写入，重启 Colima 后生效", "Written. Takes effect when Colima restarts")
 	case t.State == devtools.Stale:
-		return fmt.Sprintf(i18n.T("指向 %d，Bowel 现在用 %d，工具连不上代理", "Points at %d, but Bowel now uses %d, so it can't reach the proxy"), t.Port, u.snap.Get().Settings.MixedPort)
+		return fmt.Sprintf(i18n.T("指向 %d，大水牛Pro 现在用 %d，工具连不上代理", "Points at %d, but 大水牛Pro now uses %d, so it can't reach the proxy"), t.Port, u.snap.Get().Settings.MixedPort)
 	case t.Applied == devtools.AppliedProxy:
-		return i18n.T("已写入代理，指向 Bowel 当前端口", "Proxy written, pointing at Bowel's current port")
+		return i18n.T("已写入代理，指向 大水牛Pro 当前端口", "Proxy written, pointing at 大水牛Pro's current port")
 	case t.Applied == devtools.AppliedDirect:
 		return i18n.T("已单独关闭这个工具的代理，直接连接", "Its proxy is turned off; it connects directly")
 	case t.Source == devtools.SourceFollow:
 		return i18n.T("继承终端的环境变量，没有单独配置", "Follows the terminal's environment, with no setting of its own")
 	case t.State == devtools.Other:
-		return fmt.Sprintf(i18n.T("指向 %s，不是 Bowel 的端口", "Points at %s, which isn't Bowel's port"), t.Value)
+		return fmt.Sprintf(i18n.T("指向 %s，不是 大水牛Pro 的端口", "Points at %s, which isn't 大水牛Pro's port"), t.Value)
 	case t.Source == devtools.SourceOwn && t.State == devtools.On:
 		return fmt.Sprintf(i18n.T("你自己配的，指向 %s", "Your own setting, pointing at %s"), t.Value)
 	case t.Source == devtools.SourceOwn:
@@ -478,13 +478,13 @@ func checkWord(k devtools.Check) string {
 	took := fmt.Sprintf("%.1f s", k.Took.Seconds())
 	switch k.Result {
 	case devtools.CheckOK:
-		return fmt.Sprintf(i18n.T("✓ %s 经 Bowel（%s）成功 · %s", "✓ %s went through Bowel (%s) · %s"), k.What, k.Via, took)
+		return fmt.Sprintf(i18n.T("✓ %s 经 大水牛Pro（%s）成功 · %s", "✓ %s went through 大水牛Pro (%s) · %s"), k.What, k.Via, took)
 	case devtools.CheckDirect:
-		return fmt.Sprintf(i18n.T("✗ %s 没有经过 Bowel，直接连了出去", "✗ %s didn't go through Bowel; it connected directly"), k.What)
+		return fmt.Sprintf(i18n.T("✗ %s 没有经过 大水牛Pro，直接连了出去", "✗ %s didn't go through 大水牛Pro; it connected directly"), k.What)
 	case devtools.CheckElsewhere:
-		return fmt.Sprintf(i18n.T("✗ %s 连到了 %s，不是 Bowel 的端口", "✗ %s connected to %s, which isn't Bowel's port"), k.What, k.Via)
+		return fmt.Sprintf(i18n.T("✗ %s 连到了 %s，不是 大水牛Pro 的端口", "✗ %s connected to %s, which isn't 大水牛Pro's port"), k.What, k.Via)
 	case devtools.CheckFailed:
-		return fmt.Sprintf(i18n.T("✗ %s 到了 Bowel，但没有成功：%s", "✗ %s reached Bowel but failed: %s"), k.What, k.Detail)
+		return fmt.Sprintf(i18n.T("✗ %s 到了 大水牛Pro，但没有成功：%s", "✗ %s reached 大水牛Pro but failed: %s"), k.What, k.Detail)
 	}
 	return fmt.Sprintf(i18n.T("✗ 没测成：%s", "✗ Couldn't test: %s"), k.Detail)
 }
@@ -557,7 +557,7 @@ func (u *UI) toolActions(p *pal, ts *toolsUI, t devtools.Tool, testing func() bo
 			})
 		}
 		if t.State == devtools.On && devtools.Testable(t.ID) {
-			tb(p, i18n.T("测试", "Test"), false).Key("test").Tooltip(i18n.T("真的发一次请求，看它是不是经过 Bowel", "Send a real request and see whether it goes through Bowel")).OnClick(func() { u.testToolNow(t) })
+			tb(p, i18n.T("测试", "Test"), false).Key("test").Tooltip(i18n.T("真的发一次请求，看它是不是经过 大水牛Pro", "Send a real request and see whether it goes through 大水牛Pro")).OnClick(func() { u.testToolNow(t) })
 		}
 		var acted bool
 		action := func(kind, label string, preview bool) {
@@ -613,9 +613,9 @@ func (u *UI) toolButton(p *pal, ts *toolsUI, t devtools.Tool, kind, label string
 		switch {
 		case kind != devtools.KindApply:
 		case t.Guard == devtools.GuardNeed:
-			b.Tooltip(i18n.T("Bowel 不运行时，这个工具会连不上代理", "When Bowel isn't running, this tool can't reach the proxy"))
+			b.Tooltip(i18n.T("大水牛Pro 不运行时，这个工具会连不上代理", "When 大水牛Pro isn't running, this tool can't reach the proxy"))
 		case t.Guard == devtools.GuardAuto:
-			b.Tooltip(i18n.T("Bowel 不运行时自动直连，不受影响", "When Bowel isn't running, it connects directly"))
+			b.Tooltip(i18n.T("大水牛Pro 不运行时自动直连，不受影响", "When 大水牛Pro isn't running, it connects directly"))
 		}
 	})
 }

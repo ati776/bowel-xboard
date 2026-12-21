@@ -95,14 +95,14 @@ func TestStatePopoverListsEveryIssue(t *testing.T) {
 	})
 	u.editSnap(func(s *Snapshot) { s.State = StateError })
 	u.editSnap(func(s *Snapshot) {
-		s.Issue = &Issue{Level: "error", Text: "系统代理被其他程序改掉了", Detail: "网页流量现在没有经过 Bowel。", Action: "retake", Label: "重新接管"}
+		s.Issue = &Issue{Level: "error", Text: "系统代理被其他程序改掉了", Detail: "网页流量现在没有经过 大水牛Pro。", Action: "retake", Label: "重新接管"}
 	})
 	u.editSnap(func(s *Snapshot) {
 		s.More = []*Issue{
 			{Level: "error", Text: "「AI 服务」固定的 洛杉矶 VPS 不通", Detail: "固定节点不会自动切换，这个路由组现在连不上。", Action: "fix:ai", Label: "换节点"},
 			{Level: "error", Text: "「流媒体」的节点都不通", Action: "fix:media", Label: "换节点"},
 			{Level: "warn", Text: "服务商 A 的订阅 3 天后到期", Detail: "到期后节点会失效。", Action: "site:https://example.com", Label: "去续费"},
-			{Level: "warn", Text: "DNS 没有交给 Bowel", Action: "take-dns", Label: "接管 DNS"},
+			{Level: "warn", Text: "DNS 没有交给 大水牛Pro", Action: "take-dns", Label: "接管 DNS"},
 		}
 	})
 	tt := ui.NewTester(u.view, 1060, 760)
@@ -120,8 +120,8 @@ func TestStatePopoverListsEveryIssue(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	for _, s := range []string{
-		"网页流量现在没有经过 Bowel。", "「AI 服务」固定的 洛杉矶 VPS 不通", "固定节点不会自动切换，这个路由组现在连不上。",
-		"「流媒体」的节点都不通", "服务商 A 的订阅 3 天后到期", "到期后节点会失效。", "去续费", "DNS 没有交给 Bowel", "接管 DNS",
+		"网页流量现在没有经过 大水牛Pro。", "「AI 服务」固定的 洛杉矶 VPS 不通", "固定节点不会自动切换，这个路由组现在连不上。",
+		"「流媒体」的节点都不通", "服务商 A 的订阅 3 天后到期", "到期后节点会失效。", "去续费", "DNS 没有交给 大水牛Pro", "接管 DNS",
 		"新版本 9.9.9", "升级",
 	} {
 		if !tt.HasText(s) {
@@ -283,12 +283,12 @@ func TestStateEscapeOrder(t *testing.T) {
 	u.page.Set("home")
 	u.editSnap(func(s *Snapshot) { s.State = StateDegraded })
 	u.editSnap(func(s *Snapshot) {
-		s.Issue = &Issue{Level: "warn", Text: "DNS 没有交给 Bowel", Action: "take-dns", Label: "接管 DNS"}
+		s.Issue = &Issue{Level: "warn", Text: "DNS 没有交给 大水牛Pro", Action: "take-dns", Label: "接管 DNS"}
 	})
 	tt := ui.NewTester(u.view, 1060, 760)
 	u.home.x.Set("traffic")
 	tt.Advance(time.Second)
-	if err := tt.Click("DNS 没有交给 Bowel"); err != nil {
+	if err := tt.Click("DNS 没有交给 大水牛Pro"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)

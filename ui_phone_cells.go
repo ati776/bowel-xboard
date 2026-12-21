@@ -290,7 +290,7 @@ func (u *UI) phoneAppsExpanded(p *pal) {
 			})
 		})
 		ui.Show(func() bool { return len(apps()) == 0 }, func() {
-			ui.Text(i18n.T("现在没有经过 Bowel 的连接", "No connections through Bowel right now")).Style(style.FontSize(phoneTextMeta), style.TextColor(p.mute), style.Padding(20, phoneX))
+			ui.Text(i18n.T("现在没有经过 大水牛Pro 的连接", "No connections through 大水牛Pro right now")).Style(style.FontSize(phoneTextMeta), style.TextColor(p.mute), style.Padding(20, phoneX))
 		})
 	})
 }

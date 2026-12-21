@@ -111,7 +111,7 @@ func (u *UI) testerBar(p *pal, wide bool) {
 }
 
 // importedNotes is what the routing of a provider's config holds back,
-// and the way back to Bowel's: im as the notes are made.
+// and the way back to 大水牛Pro's: im as the notes are made.
 func (u *UI) importedNotes(p *pal, im *ImportedView) {
 	below := u.snap.Peek().Below != nil
 	cardFrame(ui.Column().Key("imported"), p).Style(style.NoShrink(true), style.Margin(12, 22, 4, 22), style.Padding(10, 12), style.Gap(6)).Children(func() {
@@ -122,18 +122,18 @@ func (u *UI) importedNotes(p *pal, im *ImportedView) {
 			}
 			ui.Textf(title, im.Name, len(im.Groups), im.Rules).
 				Style(style.FontSize(textBody), style.FontWeight(600), style.TextColor(p.ink), style.MaxLines(2), style.Grow(1), style.Basis(0), style.MinWidth(0))
-			btn(p, i18n.T("改回 Bowel 路由", "Back to Bowel's routing")).Key("back").Style(style.NoShrink(true)).OnClick(func() { u.useRouting("") })
+			btn(p, i18n.T("改回 大水牛Pro 路由", "Back to 大水牛Pro's routing")).Key("back").Style(style.NoShrink(true)).OnClick(func() { u.useRouting("") })
 		})
 		note := i18n.T("新建路由组、改规则和测试一个地址现在不可用；实际命中了哪条规则，可以在「活动」里看。", "New route groups, rule changes and testing an address aren't available now; Activity shows which rule each connection matched.")
 		if below {
 			note = i18n.T("先按你加的规则、规则集和服务包分流，没命中的按这份配置的。内置的服务默认不用，要用哪个，在它的页面点「启用」；你移到别的分组的和「局域网」照常生效。", "The rules, rule sets and service packs you added come first, and this config's rules take the rest. Built-in services aren't used by default: turn on the ones you want on their pages. Those you moved to another group, and Local network, apply as before.")
 		} else if im.PausedRules+im.PausedSets > 0 {
-			note = fmt.Sprintf(i18n.T("你的 %d 条规则和 %d 个规则集已暂停，改回 Bowel 路由后恢复。", "Your %d rules and %d rule sets are paused until you go back to Bowel's routing. "), im.PausedRules, im.PausedSets) + note
+			note = fmt.Sprintf(i18n.T("你的 %d 条规则和 %d 个规则集已暂停，改回 大水牛Pro 路由后恢复。", "Your %d rules and %d rule sets are paused until you go back to 大水牛Pro's routing. "), im.PausedRules, im.PausedSets) + note
 		}
 		ui.Text(note).Style(style.FontSize(textMeta), style.TextColor(p.mute))
 		if len(im.Unused) > 0 {
 			// Someone who wrote them expects them to work.
-			ui.Textf(i18n.T("这份配置里的 %s 不会生效：DNS、TUN 和本机端口用的是 Bowel 自己的设置。", "Not used from this config: %s. DNS, TUN and local ports follow Bowel's own settings."), strings.Join(im.Unused, i18n.T("、", ", "))).
+			ui.Textf(i18n.T("这份配置里的 %s 不会生效：DNS、TUN 和本机端口用的是 大水牛Pro 自己的设置。", "Not used from this config: %s. DNS, TUN and local ports follow 大水牛Pro's own settings."), strings.Join(im.Unused, i18n.T("、", ", "))).
 				Style(style.FontSize(textMeta), style.TextColor(p.mute))
 		}
 		if len(im.DNSFill) > 0 {

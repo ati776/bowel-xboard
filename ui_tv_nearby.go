@@ -1,10 +1,10 @@
 package main
 
-// 附近的 Bowel on a TV, for a remote: in 设置, the Bowels found on the
+// 附近的 大水牛Pro on a TV, for a remote: in 设置, the 大水牛Pro found on the
 // network, OK on one sends this configuration there; the code a phone
 // scans to send here; and, when one sends here, a dialog of the TV's own
 // that asks merge or overwrite, take it or not. Typing (an address, this
-// TV's name) is done in 全部设置 › 附近的 Bowel, the desktop's section
+// TV's name) is done in 全部设置 › 附近的 大水牛Pro, the desktop's section
 // (nearbySection). The sending and the answering are the desktop's
 // (ui_nearby.go, app_nearby.go).
 
@@ -20,7 +20,7 @@ import (
 	"github.com/oboo/moho/internal/qr"
 )
 
-// The state of 附近的 Bowel the TV reads, kept by ui_nearby.go: the TV's
+// The state of 附近的 大水牛Pro the TV reads, kept by ui_nearby.go: the TV's
 // pages read it only through these, followed where that file keeps it in
 // signals.
 func (u *UI) tvNearFound() []nearby.Device  { return u.near.found.Get() }
@@ -38,13 +38,13 @@ func (u *UI) tvNearAnswer(a nearby.Answer) {
 	}
 }
 
-// tvNearby is 设置's part for 附近的 Bowel.
+// tvNearby is 设置's part for 附近的 大水牛Pro.
 func (u *UI) tvNearby(p *pal) {
 	if !u.near.searched {
 		u.nearbySearch()
 	}
-	tvSection(p, i18n.T("附近的 Bowel", "Nearby Bowels"))
-	ui.Text(i18n.T("把这台电视的配置发给同一个网络里的 Bowel，对方确认后接收。", "Send this TV's configuration to a Bowel on the same network; it's taken once they confirm.")).
+	tvSection(p, i18n.T("附近的 大水牛Pro", "Nearby 大水牛Pro"))
+	ui.Text(i18n.T("把这台电视的配置发给同一个网络里的 大水牛Pro，对方确认后接收。", "Send this TV's configuration to a 大水牛Pro on the same network; it's taken once they confirm.")).
 		Style(style.FontSize(tvSmall), tvInk(p, p.mute), style.Margin(0, 0, 12, 4))
 	ui.For(u.tvNearFound, func(d nearby.Device) string { return d.ID }, func(d nearby.Device) {
 		u.tvNearRow(p, d)
@@ -56,7 +56,7 @@ func (u *UI) tvNearby(p *pal) {
 				if searching() {
 					return i18n.T("正在搜索…", "Searching…")
 				}
-				return i18n.T("没有找到。对方要开着 Bowel，并连在同一个网络。", "None found. The other device needs Bowel open, on the same network.")
+				return i18n.T("没有找到。对方要开着 大水牛Pro，并连在同一个网络。", "None found. The other device needs 大水牛Pro open, on the same network.")
 			}
 			tvShimmer(ui.Text(say).Style(style.FontSize(tvSmall+1), tvInk(p, p.mute)), searching)
 		})
@@ -71,7 +71,7 @@ func (u *UI) tvNearby(p *pal) {
 	b.Children(func() {
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
 			tvShimmer(p.wordOf(again).Style(style.FontSize(tvBody+1), style.FontWeight(700), tvInk(p, p.ink)), searching)
-			ui.Text(i18n.T("没找到时，在全部设置 › 附近的 Bowel 里可以直接填对方的地址", "Not listed? All settings › Nearby takes its address")).Style(style.FontSize(tvSmall), tvInk(p, p.mute), style.SingleLine(true), style.Ellipsis("…"))
+			ui.Text(i18n.T("没找到时，在全部设置 › 附近的 大水牛Pro 里可以直接填对方的地址", "Not listed? All settings › Nearby takes its address")).Style(style.FontSize(tvSmall), tvInk(p, p.mute), style.SingleLine(true), style.Ellipsis("…"))
 		})
 	})
 	b = u.tvRow("tv-near-code", p, i18n.T("扫码发给这台电视", "Scan to send to this TV")).OnClick(func() {
@@ -82,7 +82,7 @@ func (u *UI) tvNearby(p *pal) {
 	b.Children(func() {
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
 			p.word(i18n.T("扫码发给这台电视", "Scan to send to this TV")).Style(style.FontSize(tvBody+1), style.FontWeight(700), tvInk(p, p.ink))
-			ui.Text(i18n.T("用装了 Bowel 的手机扫码，手机的配置会发到这里", "A phone with Bowel scans it, and sends its configuration here")).Style(style.FontSize(tvSmall), tvInk(p, p.mute), style.SingleLine(true), style.Ellipsis("…"))
+			ui.Text(i18n.T("用装了 大水牛Pro 的手机扫码，手机的配置会发到这里", "A phone with 大水牛Pro scans it, and sends its configuration here")).Style(style.FontSize(tvSmall), tvInk(p, p.mute), style.SingleLine(true), style.Ellipsis("…"))
 		})
 		ui.Text(i18n.T("打开", "Open")).Style(style.FontSize(tvSmall+1), style.FontWeight(600), tvInk(p, p.ink2), style.NoWrap(true), style.NoShrink(true))
 	})
@@ -97,7 +97,7 @@ func (u *UI) tvNearby(p *pal) {
 	})
 }
 
-// tvNearRow is Bowel d found nearby: OK sends it this configuration, or
+// tvNearRow is 大水牛Pro d found nearby: OK sends it this configuration, or
 // withdraws the offer waiting on it.
 func (u *UI) tvNearRow(p *pal, d nearby.Device) {
 	waiting := func() bool { s := u.tvNearSending(); return s != nil && s.ID == d.ID }
@@ -170,7 +170,7 @@ func (u *UI) tvNearbyCode(p *pal) {
 			})
 			ui.Column().Style(style.Gap(12), style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
 				disp(ui.Text(i18n.T("扫码发给这台电视", "Scan to send to this TV")), p).Style(style.FontSize(tvHead), style.FontWeight(700), tvInk(p, p.ink))
-				ui.Text(i18n.T("用装了 Bowel 的手机扫码，相机、微信扫一扫都可以。手机的配置会发到这台电视，这里确认后才接收。", "Scan with a phone that has Bowel: the camera or WeChat will do. The phone's configuration comes to this TV, and is taken once you confirm here.")).
+				ui.Text(i18n.T("用装了 大水牛Pro 的手机扫码，相机、微信扫一扫都可以。手机的配置会发到这台电视，这里确认后才接收。", "Scan with a phone that has 大水牛Pro: the camera or WeChat will do. The phone's configuration comes to this TV, and is taken once you confirm here.")).
 					Style(style.FontSize(tvSmall), style.LineHeight(leadText), tvInk(p, p.mute))
 				if link == "" {
 					ui.Text(i18n.T("没有连上局域网", "Not on a local network")).Style(style.FontSize(tvSmall+1), style.FontWeight(600), tvInk(p, p.signal))

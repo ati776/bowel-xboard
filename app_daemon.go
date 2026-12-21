@@ -66,7 +66,7 @@ func runDaemon([]string) error {
 	if err != nil {
 		return err
 	}
-	already := errors.New(i18n.T("Bowel 已经在运行；用 `bowel status` 查看，或先 `bowel stop`", "Bowel is already running; see `bowel status`, or `bowel stop` it first"))
+	already := errors.New(i18n.T("大水牛Pro 已经在运行；用 `bowel status` 查看，或先 `bowel stop`", "大水牛Pro is already running; see `bowel status`, or `bowel stop` it first"))
 	if running(data) {
 		return already
 	}
@@ -87,8 +87,8 @@ func runDaemon([]string) error {
 	// No window to ask in: an agent's change under "ask" is refused, and
 	// says how the user can let it through.
 	askAgent = func(context.Context, string, string, string) (bool, bool, error) {
-		return false, false, errors.New(i18n.T("Bowel 在无窗口模式下运行，没法弹窗询问。请让用户自己执行这条命令，或者请用户在自己的终端里用 `bowel settings set mcpPolicy allow` 允许 agent 变更。",
-			"Bowel runs without a window and can't ask. Have the user run this command, or have them allow agents' changes at a terminal of their own with `bowel settings set mcpPolicy allow`."))
+		return false, false, errors.New(i18n.T("大水牛Pro 在无窗口模式下运行，没法弹窗询问。请让用户自己执行这条命令，或者请用户在自己的终端里用 `bowel settings set mcpPolicy allow` 允许 agent 变更。",
+			"大水牛Pro runs without a window and can't ask. Have the user run this command, or have them allow agents' changes at a terminal of their own with `bowel settings set mcpPolicy allow`."))
 	}
 	a.startContainer() // the environment, and what a container needs: app_container.go
 	a.startHeadless()

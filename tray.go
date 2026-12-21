@@ -137,7 +137,7 @@ var trayOn = struct {
 }{tip: trayName}
 
 // trayName is the tooltip when it tells no rates.
-const trayName = "Bowel"
+const trayName = "大水牛Pro"
 
 func (a *App) refreshTray(s Snapshot) {
 	a.mu.Lock()
@@ -362,13 +362,13 @@ func (a *App) trayMenu(s Snapshot) *mygo.Menu {
 	}
 	items = append(items,
 		mygo.Separator(),
-		&mygo.MenuItem{Label: i18n.T("打开 Bowel", "Open Bowel"), Accelerator: "CmdOrCtrl+O", Click: func(*mygo.MenuItem, *mygo.Window) { a.showWindow() }},
+		&mygo.MenuItem{Label: i18n.T("打开 大水牛Pro", "Open 大水牛Pro"), Accelerator: "CmdOrCtrl+O", Click: func(*mygo.MenuItem, *mygo.Window) { a.showWindow() }},
 		&mygo.MenuItem{Label: i18n.T("设置…", "Settings…"), Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) {
 			if u := a.interfaceUp(); u != nil {
 				u.openSettings()
 			}
 		}},
-		&mygo.MenuItem{Role: mygo.RoleQuit, Label: i18n.T("退出 Bowel", "Quit Bowel")},
+		&mygo.MenuItem{Role: mygo.RoleQuit, Label: i18n.T("退出 大水牛Pro", "Quit 大水牛Pro")},
 	)
 	return mygo.NewMenu(items)
 }
@@ -498,15 +498,50 @@ func trayWhite(goos string, taskbarLight bool) bool {
 	}
 }
 
-// trayIcon draws the icon, 36×36 px: the logo's squiggle in one ink, black
+// trayMask caches the bull-head silhouette of trayIcon at 36×36 px.
+var trayMask struct {
+	once sync.Once
+	cov  []float64
+}
+
+// trayBullCoverage reads the bull mark's alpha channel and samples it into a
+// 36×36 grayscale coverage map, leaving a 1 px margin.
+func trayBullCoverage() []float64 {
+	trayMask.once.Do(func() {
+		const n = 36
+		trayMask.cov = make([]float64, n*n)
+		src, err := png.Decode(bytes.NewReader(logoBullPNG))
+		if err != nil {
+			return
+		}
+		b := src.Bounds()
+		// The bull's actual ink box in the 1024 px asset.
+		box := image.Rect(44, 47, 980, 977).Intersect(b)
+		if box.Empty() {
+			return
+		}
+		bw, bh := float64(box.Dx()), float64(box.Dy())
+		side := math.Min(34/bw, 34/bh)
+		ox, oy := (n-bw*side)/2, (n-bh*side)/2
+		for y := 0; y < n; y++ {
+			for x := 0; x < n; x++ {
+				fx, fy := (float64(x)+.5-ox)/side, (float64(y)+.5-oy)/side
+				if fx < 0 || fy < 0 || fx >= bw || fy >= bh {
+					continue
+				}
+				_, _, _, a := src.At(box.Min.X+int(fx), box.Min.Y+int(fy)).RGBA()
+				trayMask.cov[y*n+x] = float64(a) / 65535
+			}
+		}
+	})
+	return trayMask.cov
+}
+
+// trayIcon draws the icon, 36×36 px: the bull-head logo in one ink, black
 // or white, full when on and faded when off. That is all it tells.
 func trayIcon(on, white bool) []byte {
 	const n = 36
-	cov := make([]float64, n*n)
-	// The squiggle and its stroke span 194 of the logo's 200 units; fill 34 px.
-	const scale = 34.0 / (170 + logoWidth)
-	const o = 18 - 100*scale
-	strokeLogo(logoPoints, cov, n, n, scale, o, o, logoWidth)
+	cov := trayBullCoverage()
 	ink := 1.0
 	if !on {
 		ink = .4

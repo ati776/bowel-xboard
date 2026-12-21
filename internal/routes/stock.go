@@ -7,7 +7,7 @@ import (
 )
 
 // What the pack gallery offers that this copy has already
-// (docs/pack-format.md §6): a route group or a service Bowel ships, or a
+// (docs/pack-format.md §6): a route group or a service 大水牛Pro ships, or a
 // pack that is installed. Opening one again installs nothing. It is
 // compared with what is here (Drift), and then either only what is missing
 // is added, or what the user changed goes back too (Meet).
@@ -23,7 +23,7 @@ type Stock struct {
 	Services []string
 }
 
-// Shipped is every route group with services that Bowel ships, in the
+// Shipped is every route group with services that 大水牛Pro ships, in the
 // template's order, then every service.
 func Shipped() []Stock {
 	var out, services []Stock
@@ -42,7 +42,7 @@ func Shipped() []Stock {
 	return append(out, services...)
 }
 
-// ShippedAs is the route group or service Bowel ships that the gallery
+// ShippedAs is the route group or service 大水牛Pro ships that the gallery
 // calls id.
 func ShippedAs(id string) (Stock, bool) {
 	for _, st := range Shipped() {

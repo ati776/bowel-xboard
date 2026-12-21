@@ -62,7 +62,7 @@ func restoreKey(cs []restoreChoice) string {
 	return b.String()
 }
 
-// restoreChoicesNow are the choices while Bowel's own routing is in use;
+// restoreChoicesNow are the choices while 大水牛Pro's own routing is in use;
 // none with an imported config's.
 func (u *UI) restoreChoicesNow() []restoreChoice {
 	if u.imported() {

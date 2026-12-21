@@ -104,8 +104,8 @@ func (u *UI) tailnetSection(p *pal, _ settings.Settings) {
 	})
 	t := func() settings.Tailnet { return u.shownSettings().Tailnet }
 	coreUp := func() bool { return u.snap.Get().Core.State == "running" }
-	sectionNote(p, i18n.T("不装官方 App 也能访问 tailnet：100.x 地址和 *.ts.net 名字在所有模式下都走 Bowel 内置的 Tailscale 节点，其余流量照旧。Android 同时只能有一个 VPN，开启前请关掉官方 Tailscale App。",
-		"Reach your tailnet without the Tailscale app: 100.x addresses and *.ts.net names go by Bowel's built-in Tailscale node in every mode, and the rest as before. Android allows one VPN at a time, so turn the Tailscale app off first."))
+	sectionNote(p, i18n.T("不装官方 App 也能访问 tailnet：100.x 地址和 *.ts.net 名字在所有模式下都走 大水牛Pro 内置的 Tailscale 节点，其余流量照旧。Android 同时只能有一个 VPN，开启前请关掉官方 Tailscale App。",
+		"Reach your tailnet without the Tailscale app: 100.x addresses and *.ts.net names go by 大水牛Pro's built-in Tailscale node in every mode, and the rest as before. Android allows one VPN at a time, so turn the Tailscale app off first."))
 	optGroup(p, "", func() {
 		u.optSwitch(p, "tn-on", i18n.T("内置 Tailscale", "Built-in Tailscale"), func() string { return tailnetStateWord(u.tailnetNow(t()), coreUp()) },
 			func() bool { return t().On }, func(s *settings.Settings, on bool) { s.Tailnet.On = on })
@@ -133,7 +133,7 @@ func (u *UI) tailnetSection(p *pal, _ settings.Settings) {
 				}
 				return "tskey-auth-…"
 			}
-			optWide(p, "Auth key", i18n.T("可选：不用浏览器登录。只在第一次登录时用；之后登录状态保存在 Bowel 里。建议用一次性的 key。", "Optional: log in without a browser. Used only for the first login; after that Bowel keeps the login. A one-off key is best."), func() {
+			optWide(p, "Auth key", i18n.T("可选：不用浏览器登录。只在第一次登录时用；之后登录状态保存在 大水牛Pro 里。建议用一次性的 key。", "Optional: log in without a browser. Used only for the first login; after that 大水牛Pro keeps the login. A one-off key is best."), func() {
 				u.optText(p, "tn-key", "Auth key", func() string { return t().AuthKey }, 0, func(v string) {
 					v = strings.TrimSpace(v)
 					u.setOpt(func(s *settings.Settings) { s.Tailnet.AuthKey = v })
@@ -149,7 +149,7 @@ func (u *UI) tailnetSection(p *pal, _ settings.Settings) {
 				s.Tailnet.AcceptRoutes = on
 			})
 			optSub(p, func() bool { return t().AcceptRoutes }, func() {
-				optWide(p, i18n.T("子网", "Subnets"), i18n.T("子网路由器发布、并在后台批准了的 IPv4 网段，如 192.168.50.0/24。Bowel 读不到批准了哪些，所以要在这里填。这些网段在所有模式下都走内置节点，优先于局域网直连；其余流量照旧。", "IPv4 networks the subnet routers advertise and the admin approved, as 192.168.50.0/24. Bowel can't read which were approved, so list them here. They go by the built-in node in every mode, ahead of the LAN's direct connections; the rest goes as before."), func() {
+				optWide(p, i18n.T("子网", "Subnets"), i18n.T("子网路由器发布、并在后台批准了的 IPv4 网段，如 192.168.50.0/24。大水牛Pro 读不到批准了哪些，所以要在这里填。这些网段在所有模式下都走内置节点，优先于局域网直连；其余流量照旧。", "IPv4 networks the subnet routers advertise and the admin approved, as 192.168.50.0/24. 大水牛Pro can't read which were approved, so list them here. They go by the built-in node in every mode, ahead of the LAN's direct connections; the rest goes as before."), func() {
 					u.optList(p, "tn-subnets", i18n.T("子网", "Subnets"), func() []string { return t().Subnets }, func(v []string) {
 						u.setOpt(func(s *settings.Settings) { s.Tailnet.Subnets = settings.TidySubnets(v) })
 					})

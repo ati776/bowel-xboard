@@ -12,8 +12,8 @@ import (
 )
 
 // Loon's links (https://nsloon.app/docs/Scheme/), read where a subscription
-// or a rule set is pasted or scanned; Bowel registers neither loon:// nor
-// the web address that stands for it. Two of them name something Bowel has:
+// or a rule set is pasted or scanned; 大水牛Pro registers neither loon:// nor
+// the web address that stands for it. Two of them name something 大水牛Pro has:
 // loon://import?nodelist=<subscription> and loon://import?rules=<rule set>.
 // The rest change Loon itself, and only get an answer that says what they
 // are.
@@ -87,7 +87,7 @@ func readLoon(t string) (l loonLink, ok bool, err error) {
 	case len(kinds) == 0:
 		return l, true, loonRefused("")
 	case len(kinds) > 1:
-		return l, true, errors.New(i18n.T("这个 Loon 链接里不止一样东西，Bowel 只接收单独的订阅链接或规则链接", "This Loon link holds more than one thing. Bowel takes only a subscription link or a rule link on its own"))
+		return l, true, errors.New(i18n.T("这个 Loon 链接里不止一样东西，大水牛Pro 只接收单独的订阅链接或规则链接", "This Loon link holds more than one thing. 大水牛Pro takes only a subscription link or a rule link on its own"))
 	case imports[kinds[0]] != "":
 		return l, true, loonRefused(imports[kinds[0]])
 	}
@@ -109,12 +109,12 @@ func readLoon(t string) (l loonLink, ok bool, err error) {
 
 func loonRefused(what string) error {
 	if what == "" {
-		return errors.New(i18n.T("Bowel 不支持这个 Loon 链接，只接收 Loon 的订阅链接和规则链接", "Bowel doesn't support this Loon link. It takes only Loon's subscription and rule links"))
+		return errors.New(i18n.T("大水牛Pro 不支持这个 Loon 链接，只接收 Loon 的订阅链接和规则链接", "大水牛Pro doesn't support this Loon link. It takes only Loon's subscription and rule links"))
 	}
-	return fmt.Errorf(i18n.T("这是 Loon 的链接，用来%s，Bowel 不支持", "This is a Loon link to %s, which Bowel doesn't support"), what)
+	return fmt.Errorf(i18n.T("这是 Loon 的链接，用来%s，大水牛Pro 不支持", "This is a Loon link to %s, which 大水牛Pro doesn't support"), what)
 }
 
-// loonImports is what loon://import takes that Bowel has no use for.
+// loonImports is what loon://import takes that 大水牛Pro has no use for.
 func loonImports() map[string]string {
 	return map[string]string{
 		"sub":     i18n.T("导入整份配置", "import a whole configuration"),

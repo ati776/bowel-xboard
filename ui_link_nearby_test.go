@@ -9,7 +9,7 @@ import (
 	"github.com/oboo/moho/internal/provider"
 )
 
-// The links Android opens Bowel with: a Bowel's code (the camera scanned
+// The links Android opens 大水牛Pro with: a 大水牛Pro's code (the camera scanned
 // it) goes to the nearby send, not to the subscription dialog, which
 // would refuse it as a link it can't open.
 func TestOpenedLinkDispatch(t *testing.T) {
@@ -29,17 +29,17 @@ func TestOpenedLinkDispatch(t *testing.T) {
 			t.Errorf("%s taken as a subscription link", raw)
 		}
 	}
-	// What the app link's filter lets through but is no Bowel's code: a
+	// What the app link's filter lets through but is no 大水牛Pro's code: a
 	// public address, no port. It falls to the subscription dialog, which
 	// says it can't open it.
 	for _, raw := range []string{"https://bowel.dev/s#8.8.8.8:7901", "https://bowel.dev/s#192.168.1.2", "https://bowel.dev/s"} {
 		if _, ok := nearby.ParseLink(raw); ok {
-			t.Errorf("%s taken as a Bowel's code", raw)
+			t.Errorf("%s taken as a 大水牛Pro's code", raw)
 		}
 	}
 }
 
-// A code's Bowel answered: the dialog names it and sends nothing until
+// A code's 大水牛Pro answered: the dialog names it and sends nothing until
 // 发送; 取消 sends nothing.
 func TestNearbyLinkAsksBeforeSending(t *testing.T) {
 	u := snapUI()
@@ -47,7 +47,7 @@ func TestNearbyLinkAsksBeforeSending(t *testing.T) {
 	tt := dialogParts(u.nearbyLinkDialog)
 	tt.Advance(time.Second)
 	if !hasTextPart(tt, "把配置发给 客厅的电视？") || !hasTextPart(tt, "192.168.1.60:7901") {
-		t.Fatalf("the dialog doesn't name the Bowel: %q", tt.Texts())
+		t.Fatalf("the dialog doesn't name the 大水牛Pro: %q", tt.Texts())
 	}
 	if u.near.sending.Peek() != nil {
 		t.Fatal("sent before it was confirmed")
@@ -61,11 +61,11 @@ func TestNearbyLinkAsksBeforeSending(t *testing.T) {
 	}
 
 	// Another code, while the dialog's window is still there: it asks
-	// about the new Bowel.
+	// about the new 大水牛Pro.
 	u.nearbyLinkHello(nearby.Device{Name: "书房的 Mac", Kind: nearby.KindMac, Addr: "192.168.1.61:7901"}, nil)
 	tt.Advance(time.Second)
 	if !hasTextPart(tt, "把配置发给 书房的 Mac？") {
-		t.Fatalf("the second code's dialog doesn't name its Bowel: %q", tt.Texts())
+		t.Fatalf("the second code's dialog doesn't name its 大水牛Pro: %q", tt.Texts())
 	}
 	if err := tt.Click("发送"); err != nil {
 		t.Fatalf("%v: %q", err, tt.Texts())
@@ -77,12 +77,12 @@ func TestNearbyLinkAsksBeforeSending(t *testing.T) {
 	noUntracked(t, tt)
 }
 
-// A code whose Bowel doesn't answer says why, with no dialog.
+// A code whose 大水牛Pro doesn't answer says why, with no dialog.
 func TestNearbyLinkNoAnswer(t *testing.T) {
 	u := snapUI()
 	u.nearbyLinkHello(nearby.Device{}, errors.New("192.168.1.60:7901 没有回应"))
 	if u.nearLink.open.Peek() {
-		t.Error("a dialog opened for a Bowel that didn't answer")
+		t.Error("a dialog opened for a 大水牛Pro that didn't answer")
 	}
 	if got := u.set.toasts.Peek(); len(got) != 1 {
 		t.Errorf("toasts %q", got)

@@ -301,7 +301,7 @@ func TestRouteGroupsAgents(t *testing.T) {
 		t.Errorf("the rule after delete: %+v", r)
 	}
 	if out, err := callTool(t, srv, s, "set_routing_source", map[string]any{"source": "bowel"}); err != nil || out["changed"] != false {
-		t.Errorf("Bowel's routing is in use already: %v %v", out, err)
+		t.Errorf("大水牛Pro's routing is in use already: %v %v", out, err)
 	}
 	ch := agentChanges()
 	if len(ch) < 5 || ch[0].Outcome != "applied" || ch[0].What.en != "Delete a route group" {
@@ -466,16 +466,16 @@ func TestRouteGroupsUnderImportedRouting(t *testing.T) {
 		}
 	}
 	if !routingCoreSame(before, a.settings.Get().Routing) {
-		t.Errorf("Bowel's groups changed")
+		t.Errorf("大水牛Pro's groups changed")
 	}
 	out, err := callTool(t, srv, s, "list_route_groups", nil)
 	if err != nil || out["imported"] == nil || len(out["groups"].([]any)) != 0 {
 		t.Errorf("list_route_groups: %v %v", out, err)
 	}
 	if out, err := callTool(t, srv, s, "set_routing_source", map[string]any{"source": "bowel"}); err != nil || out["changed"] != true || a.importedNow() != nil {
-		t.Errorf("back to Bowel's routing: %v %v", out, err)
+		t.Errorf("back to 大水牛Pro's routing: %v %v", out, err)
 	}
 	if _, err := callTool(t, srv, s, "create_route_group", map[string]any{"name": "Work"}); err != nil {
-		t.Errorf("Bowel's groups again: %v", err)
+		t.Errorf("大水牛Pro's groups again: %v", err)
 	}
 }

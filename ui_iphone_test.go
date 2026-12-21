@@ -66,10 +66,10 @@ func TestIOSSetupOffersTheVPNAlone(t *testing.T) {
 	if !tt.HasText("个节点已就绪") {
 		t.Fatalf("not at the second step: %q", tt.Texts())
 	}
-	if !tt.HasText("开启 Bowel") || !hasTextPart(tt, "所有应用都会通过 Bowel 上网") {
+	if !tt.HasText("开启 大水牛Pro") || !hasTextPart(tt, "所有应用都会通过 大水牛Pro 上网") {
 		t.Errorf("the second step does not offer the VPN: %q", tt.Texts())
 	}
-	for _, s := range []string{"系统代理", "开启后，浏览器和大多数应用会通过 Bowel 上网。"} {
+	for _, s := range []string{"系统代理", "开启后，浏览器和大多数应用会通过 大水牛Pro 上网。"} {
 		if tt.HasText(s) {
 			t.Errorf("the second step offers %q on an iPhone", s)
 		}

@@ -154,7 +154,7 @@ func (u *UI) importedDNSFill(p *pal, im *ImportedView) {
 	sep := i18n.T("、", ", ")
 	ui.Column().Key("dns-fill").Style(s.Gap(4), s.Padding(0, 26, 12, 26)).Children(func() {
 		ui.Show(st.fillDNS, func() {
-			ui.Textf(i18n.T("将用这份配置的 %s 替换「设置 › DNS」里对应的几项，其余不动；DNS 模式、监听和劫持仍按 Bowel 的。之后订阅更新不会再改它们。", "The config's %s will replace the same entries in Settings › DNS; nothing else changes, and the DNS mode, listener and hijack stay Bowel's. Later updates of the config won't change them."), strings.Join(im.DNSFill, sep)).Style(s.FontSize(textMeta), s.TextColor(p.ink))
+			ui.Textf(i18n.T("将用这份配置的 %s 替换「设置 › DNS」里对应的几项，其余不动；DNS 模式、监听和劫持仍按 大水牛Pro 的。之后订阅更新不会再改它们。", "The config's %s will replace the same entries in Settings › DNS; nothing else changes, and the DNS mode, listener and hijack stay 大水牛Pro's. Later updates of the config won't change them."), strings.Join(im.DNSFill, sep)).Style(s.FontSize(textMeta), s.TextColor(p.ink))
 			if n := len(im.DNSSkipped); n > 0 {
 				shown := im.DNSSkipped
 				more := ""
@@ -182,7 +182,7 @@ func (u *UI) importedDNSFill(p *pal, im *ImportedView) {
 			})
 		}, func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-				ui.Text(i18n.T("其中的 DNS 服务器、域名策略和 hosts 可以一次性填进 Bowel 的设置。", "Its DNS servers, nameserver policy and hosts can be copied into Bowel's settings, once.")).Style(s.FontSize(textMeta), s.TextColor(p.mute))
+				ui.Text(i18n.T("其中的 DNS 服务器、域名策略和 hosts 可以一次性填进 大水牛Pro 的设置。", "Its DNS servers, nameserver policy and hosts can be copied into 大水牛Pro's settings, once.")).Style(s.FontSize(textMeta), s.TextColor(p.mute))
 				link(p, i18n.T("把其中的 DNS 填入设置…", "Copy its DNS into settings…"), func() { st.fillDNS.Set(true) }).Key("ask")
 			})
 		})

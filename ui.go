@@ -80,7 +80,7 @@ type UI struct {
 	// link is a bowel:// link waiting to be confirmed (ui_link.go).
 	link linkAsk
 	pack packAsk // a service pack asked about (ui_pack_import.go)
-	// nearLink is a Bowel's code the camera opened Bowel with, waiting
+	// nearLink is a 大水牛Pro's code the camera opened 大水牛Pro with, waiting
 	// to be confirmed (ui_link_nearby.go).
 	nearLink nearbyLinkAsk
 	toasts   *ui.Signal[[]string]

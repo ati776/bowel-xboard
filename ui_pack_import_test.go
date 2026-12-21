@@ -69,8 +69,8 @@ func TestPackAskShowsWhatItTakes(t *testing.T) {
 		"网站 3 个", "规则集 1 个（lists.example.net）", "ChatGPT.exe", "com.openai.chatgpt", "全部流量",
 		"*.openai.com 等 3 个现在在「AI 服务 / OpenAI」里，导入后归这里",
 		"出口锁定", "拦下 QUIC",
-		"只用能走 UDP 的节点：这个版本的 Bowel 还不支持，已忽略",
-		"要求打开 TUN：这个版本的 Bowel 还不支持，已忽略",
+		"只用能走 UDP 的节点：这个版本的 大水牛Pro 还不支持，已忽略",
+		"要求打开 TUN：这个版本的 大水牛Pro 还不支持，已忽略",
 	} {
 		if !hasTextPart(tt, want) {
 			t.Errorf("no %q in %q", want, tt.Texts())
@@ -290,12 +290,12 @@ func TestPackGalleryList(t *testing.T) {
 	u.openPackImport("dev")
 	tt := dialogParts(u.packDialog)
 	tt.Advance(time.Second)
-	for _, want := range []string{"服务包库", "Notion", "网站 5 个 · 应用 3 个 · 作者 Bowel", "从链接或文件"} {
+	for _, want := range []string{"服务包库", "Notion", "网站 5 个 · 应用 3 个 · 作者 大水牛Pro", "从链接或文件"} {
 		if !hasTextPart(tt, want) {
 			t.Errorf("no %q in %q", want, tt.Texts())
 		}
 	}
-	wantParts(t, tt, "路由组", "AI 服务", "Bowel 自带 · 19 个服务", "已有", "香港银行", "服务")
+	wantParts(t, tt, "路由组", "AI 服务", "大水牛Pro 自带 · 19 个服务", "已有", "香港银行", "服务")
 	shot(t, tt, "pack-gallery")
 	size := tt.Image().Bounds()
 	err := tt.Click("导入「Notion」")
@@ -311,7 +311,7 @@ func TestPackGalleryList(t *testing.T) {
 		t.Errorf("asked for %s", e.ID)
 	}
 	tt.Advance(time.Second)
-	for _, want := range []string{"导入服务包「Notion」", "来自 Bowel 服务包库，已核对签名。", "版本 1.0.0。"} {
+	for _, want := range []string{"导入服务包「Notion」", "来自 大水牛Pro 服务包库，已核对签名。", "版本 1.0.0。"} {
 		if !hasTextPart(tt, want) {
 			t.Errorf("no %q in %q", want, tt.Texts())
 		}

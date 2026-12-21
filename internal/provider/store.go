@@ -711,7 +711,7 @@ func looksLikeNodes(data []byte) error {
 		return errors.New(i18n.T("订阅地址返回的是网页，不是节点列表", "The subscription link returned a web page, not a node list"))
 	}
 	if loonNode.MatchString(t) {
-		return errors.New(i18n.T("这个订阅返回的是 Loon 自己的节点格式，Bowel 读不了。请到服务商那里换用 Clash 或 mihomo 的订阅链接", "This subscription answers in Loon's own node format, which Bowel can't read. Use your provider's Clash or mihomo subscription link instead"))
+		return errors.New(i18n.T("这个订阅返回的是 Loon 自己的节点格式，大水牛Pro 读不了。请到服务商那里换用 Clash 或 mihomo 的订阅链接", "This subscription answers in Loon's own node format, which 大水牛Pro can't read. Use your provider's Clash or mihomo subscription link instead"))
 	}
 	return errors.New(i18n.T("没有找到节点：内容既不是 Clash 配置，也不是节点链接或 Base64 订阅", "No nodes found: the content is not a Clash config, node links or a Base64 subscription"))
 }

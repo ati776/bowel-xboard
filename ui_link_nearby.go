@@ -1,10 +1,10 @@
 package main
 
-// A Bowel's code opened from outside: the phone's camera (or WeChat)
-// scans the QR code another Bowel shows on its 附近的 Bowel page, a
+// A 大水牛Pro's code opened from outside: the phone's camera (or WeChat)
+// scans the QR code another 大水牛Pro shows on its 附近的 大水牛Pro page, a
 // https://bowel.dev/s#<address> link (nearby.Link), and Android opens
-// Bowel with it (mygo.json's android.appLinks). As in the Flutter app
-// (nearbyOpenLink), Bowel asks who is there, then asks before sending
+// 大水牛Pro with it (mygo.json's android.appLinks). As in the Flutter app
+// (nearbyOpenLink), 大水牛Pro asks who is there, then asks before sending
 // this configuration to it.
 
 import (
@@ -18,7 +18,7 @@ import (
 	"github.com/oboo/moho/internal/nearby"
 )
 
-// nearbyLinkAsk is the Bowel a code named, waiting for the person.
+// nearbyLinkAsk is the 大水牛Pro a code named, waiting for the person.
 type nearbyLinkAsk struct {
 	open *ui.Signal[bool]
 	// asked counts the codes asked about: the dialog's content is made
@@ -31,12 +31,12 @@ func newNearbyLinkAsk() nearbyLinkAsk {
 	return nearbyLinkAsk{open: ui.NewSignal(false), asked: ui.NewSignal(0)}
 }
 
-// nearbyHello asks the Bowel at an address who it is; tests replace it.
+// nearbyHello asks the 大水牛Pro at an address who it is; tests replace it.
 var nearbyHello = nearby.Hello
 
-// openNearbyLink asks the Bowel at addr who it is, then whether to send it
+// openNearbyLink asks the 大水牛Pro at addr who it is, then whether to send it
 // this configuration. Any web page can open such a link, so nothing is
-// sent until confirmed; a Bowel that doesn't answer is a toast, as in the
+// sent until confirmed; a 大水牛Pro that doesn't answer is a toast, as in the
 // Flutter app.
 func (u *UI) openNearbyLink(addr string) {
 	go func() {
@@ -45,7 +45,7 @@ func (u *UI) openNearbyLink(addr string) {
 	}()
 }
 
-// nearbyLinkHello is the answer of the Bowel a code named. Main thread.
+// nearbyLinkHello is the answer of the 大水牛Pro a code named. Main thread.
 func (u *UI) nearbyLinkHello(d nearby.Device, err error) {
 	if err != nil {
 		u.setToast(err.Error())
@@ -65,7 +65,7 @@ func (u *UI) nearbyLinkDialog(p *pal) {
 	})
 }
 
-// nearbyLinkAsked is nearbyLinkDialog's content for the Bowel to.
+// nearbyLinkAsked is nearbyLinkDialog's content for the 大水牛Pro to.
 func (u *UI) nearbyLinkAsked(p *pal, panel ui.Element, to nearby.Device) {
 	k := &u.nearLink
 	dialogBox(panel, p, 420, func() {

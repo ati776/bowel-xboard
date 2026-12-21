@@ -15,7 +15,7 @@ import (
 )
 
 // 设置 › 后台与 VPN, on Android: what the Flutter app's settings had for the
-// phone itself (后台保活, 不走 Bowel 的 App, 开机后恢复 VPN, 在最近任务中
+// phone itself (后台保活, 不走 大水牛Pro 的 App, 开机后恢复 VPN, 在最近任务中
 // 隐藏). The file's name sorts after ui_settings.go and ui_phone_settings.go,
 // whose inits make the lists this one adds to.
 
@@ -40,7 +40,7 @@ func init() {
 		}
 	}
 	phonePage("/settings/vpn-apps", func(u *UI, p *pal, r *ui.Route) {
-		r.Title(i18n.T("不走 Bowel 的 App", "Apps that skip Bowel"))
+		r.Title(i18n.T("不走 大水牛Pro 的 App", "Apps that skip 大水牛Pro"))
 		u.vpnAppsPage(p)
 	})
 }
@@ -98,8 +98,8 @@ func (u *UI) androidSettings(p *pal, _ settings.Settings) {
 		})
 	}
 
-	sectionNote(p, i18n.T("有的手机会在后台停掉 App，VPN 也就断了。下面几项让 Bowel 留在后台。",
-		"Some phones stop apps in the background, and the VPN with them. These keep Bowel running."))
+	sectionNote(p, i18n.T("有的手机会在后台停掉 App，VPN 也就断了。下面几项让 大水牛Pro 留在后台。",
+		"Some phones stop apps in the background, and the VPN with them. These keep 大水牛Pro running."))
 	optGroup(p, "", func() {
 		// What the phone says, made anew as it changes, which is seldom.
 		ui.DynamicOn(keep.Get, func(k droidvpn.KeepAlive) {
@@ -114,11 +114,11 @@ func (u *UI) androidSettings(p *pal, _ settings.Settings) {
 			})
 			if k.Autostart {
 				optRow(p, i18n.T("允许后台启动", "Allow starting in the background"),
-					i18n.T("在手机管家里允许 Bowel 自启动和后台运行", "Let Bowel start and run in the background in the phone's manager"), func() { open("autostart", "autostart") })
+					i18n.T("在手机管家里允许 大水牛Pro 自启动和后台运行", "Let 大水牛Pro start and run in the background in the phone's manager"), func() { open("autostart", "autostart") })
 			}
-			always := i18n.T("在系统的 VPN 设置里打开 Bowel 的「始终开启的 VPN」，断了系统会把它拉起", "Turn on Bowel's Always-on VPN in the system's VPN settings: the system brings it back")
+			always := i18n.T("在系统的 VPN 设置里打开 大水牛Pro 的「始终开启的 VPN」，断了系统会把它拉起", "Turn on 大水牛Pro's Always-on VPN in the system's VPN settings: the system brings it back")
 			if k.AlwaysOn {
-				always = i18n.T("已是始终开启的 VPN", "Bowel is the always-on VPN")
+				always = i18n.T("已是始终开启的 VPN", "大水牛Pro is the always-on VPN")
 			}
 			optRow(p, i18n.T("始终开启的 VPN", "Always-on VPN"), always, func() { open("vpn", "vpn") })
 		})
@@ -128,13 +128,13 @@ func (u *UI) androidSettings(p *pal, _ settings.Settings) {
 			i18n.T("关机前开着，开机后自动连上", "On before the phone turned off: on again after it starts"), bootOn,
 			func(s *settings.Settings, on bool) { s.NoBootStart = !on })
 		u.optSwitch(p, "recents", i18n.T("在最近任务中隐藏", "Hide from recent apps"),
-			i18n.T("切换 App 时看不到 Bowel", "Bowel doesn't show when switching apps"), hidden,
+			i18n.T("切换 App 时看不到 大水牛Pro", "大水牛Pro doesn't show when switching apps"), hidden,
 			func(s *settings.Settings, on bool) { s.HideFromRecents = on })
 	})
 
 	optGroup(p, "", func() {
-		desc := i18n.T("这些 App 的流量不经过 Bowel 的 VPN，直接上网", "These apps go online directly, outside Bowel's VPN")
-		optRow(p, i18n.T("不走 Bowel 的 App", "Apps that skip Bowel"), desc, func() {
+		desc := i18n.T("这些 App 的流量不经过 大水牛Pro 的 VPN，直接上网", "These apps go online directly, outside 大水牛Pro's VPN")
+		optRow(p, i18n.T("不走 大水牛Pro 的 App", "Apps that skip 大水牛Pro"), desc, func() {
 			ui.Text(func() string {
 				if n := len(u.shownSettings().VPNExcluded); n > 0 {
 					return strconv.Itoa(n)
@@ -204,9 +204,9 @@ func (u *UI) vpnAppsPage(p *pal) {
 				s.VPNExcluded = append(s.VPNExcluded, pkg)
 			}
 		})
-		// Its rule sees none of its traffic once it skips Bowel (vpn_rules.go).
+		// Its rule sees none of its traffic once it skips 大水牛Pro (vpn_rules.go).
 		if route, ok := appRuleRoute(ui.Untrack(u.shownSettings).Rules, pkg); ok && on {
-			u.toast(fmt.Sprintf(i18n.T("%s 有一条走「%s」的规则。重新连接 VPN 后它不经过 Bowel，这条规则不再生效。", "%s has a rule to %s. Once the VPN reconnects it skips Bowel and that rule stops matching."), a.Name, u.routeName(route)))
+			u.toast(fmt.Sprintf(i18n.T("%s 有一条走「%s」的规则。重新连接 VPN 后它不经过 大水牛Pro，这条规则不再生效。", "%s has a rule to %s. Once the VPN reconnects it skips 大水牛Pro and that rule stops matching."), a.Name, u.routeName(route)))
 		}
 	}
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.paper)).Children(func() {
@@ -258,8 +258,8 @@ func (u *UI) vpnAppsCopyPaste(p *pal, had func() []string, apps []droidvpn.App) 
 	for i, a := range apps {
 		installed[i] = a.Package
 	}
-	ui.Text(i18n.T("导入导出的是不走 Bowel 的包名，每行一个；别的客户端\"只代理选中 App\"的列表，在这里意思正好相反。",
-		"Import and export carry the package names that skip Bowel, one per line; another client's list of apps to proxy means the opposite here.")).
+	ui.Text(i18n.T("导入导出的是不走 大水牛Pro 的包名，每行一个；别的客户端\"只代理选中 App\"的列表，在这里意思正好相反。",
+		"Import and export carry the package names that skip 大水牛Pro, one per line; another client's list of apps to proxy means the opposite here.")).
 		Style(style.FontSize(textBody), style.TextColor(p.mute), style.Padding(0, phoneX, space2, phoneX))
 	ui.Row().Style(style.NoShrink(true), style.Gap(space2), style.Padding(0, phoneX, space2, phoneX)).Children(func() {
 		u.provBtn(p, i18n.T("从剪贴板导入", "Import"), false).Key("vpn-import").OnClick(func() {
@@ -284,7 +284,7 @@ func (u *UI) vpnAppsCopyPaste(p *pal, had func() []string, apps []droidvpn.App) 
 		u.provBtn(p, i18n.T("导出到剪贴板", "Export"), false).Key("vpn-export").OnClick(func() {
 			now := ui.Untrack(had)
 			if len(now) == 0 {
-				u.toast(i18n.T("还没有不走 Bowel 的 App", "No apps skip Bowel yet"))
+				u.toast(i18n.T("还没有不走 大水牛Pro 的 App", "No apps skip 大水牛Pro yet"))
 				return
 			}
 			c.Clipboard().SetText(packagesText(now))
@@ -298,11 +298,11 @@ func (u *UI) vpnAppsCopyPaste(p *pal, had func() []string, apps []droidvpn.App) 
 	}
 	// Its title says how many were read: made anew for each import.
 	ui.DynamicOn(func() int { return len(pasted.Get()) }, func(n int) {
-		phoneActions(p, ask, fmt.Sprintf(i18n.T("导入 %d 个不走 Bowel 的 App", "Import %d apps that skip Bowel"), n), "", func() []phoneAction {
+		phoneActions(p, ask, fmt.Sprintf(i18n.T("导入 %d 个不走 大水牛Pro 的 App", "Import %d apps that skip 大水牛Pro"), n), "", func() []phoneAction {
 			now := len(had())
 			return []phoneAction{
 				{label: i18n.T("加到现有的里", "Add to the current ones"), sub: fmt.Sprintf(i18n.T("现在有 %d 个", "%d now"), now), run: func() { take(false) }},
-				{label: i18n.T("替换现有的", "Replace the current ones"), sub: fmt.Sprintf(i18n.T("现有的 %d 个会恢复走 Bowel", "The %d now will go through Bowel again"), now), run: func() { take(true) }},
+				{label: i18n.T("替换现有的", "Replace the current ones"), sub: fmt.Sprintf(i18n.T("现有的 %d 个会恢复走 大水牛Pro", "The %d now will go through 大水牛Pro again"), now), run: func() { take(true) }},
 			}
 		})
 	})

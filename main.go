@@ -74,7 +74,7 @@ func main() {
 			log.Println("link: registering bowel://:", err)
 		}
 	}
-	// clash:// is Clash clients' in common: mygo.json only says that Bowel can
+	// clash:// is Clash clients' in common: mygo.json only says that 大水牛Pro can
 	// open it, and the user's word takes it (app_clashlinks.go).
 	if !mygo.IsDev() && desktopServices() {
 		app.clash.sys = osSchemes{}

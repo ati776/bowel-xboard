@@ -1436,7 +1436,7 @@ func (u *UI) provActions(p *pal, pv ProviderView, busy bool) ui.Element {
 				return
 			}
 			if !on && pv.Routing.InUse {
-				u.toast(i18n.T("这份配置的路由已停用，现在用的是 Bowel 路由。重新启用后恢复", "This config's routing has stopped and Bowel's is in use. It comes back when you enable the Provider"))
+				u.toast(i18n.T("这份配置的路由已停用，现在用的是 大水牛Pro 路由。重新启用后恢复", "This config's routing has stopped and 大水牛Pro's is in use. It comes back when you enable the Provider"))
 			}
 			if u.app != nil {
 				u.do(func() error { return u.app.setProviderEnabled(id, on) })
@@ -1648,7 +1648,7 @@ func (u *UI) provDeleteDialog(p *pal) {
 				}
 			}
 			if pv.Routing.InUse {
-				hits = append(hits, i18n.T("正在使用它的路由组，删除后改回 Bowel 路由", "Its route groups are in use; deleting goes back to Bowel's routing"))
+				hits = append(hits, i18n.T("正在使用它的路由组，删除后改回 大水牛Pro 路由", "Its route groups are in use; deleting goes back to 大水牛Pro's routing"))
 			}
 			ui.Column().Style(style.Gap(5), style.Padding(10, 12), style.Radius(p.r(radiusBox)), style.Background(p.hair2)).Children(func() {
 				if len(hits) == 0 {
@@ -1668,7 +1668,7 @@ func (u *UI) provDeleteDialog(p *pal) {
 						pr.open.Set("")
 					}
 					if pv.Routing.InUse {
-						u.toast(i18n.T("已改回 Bowel 路由", "Back on Bowel's routing"))
+						u.toast(i18n.T("已改回 大水牛Pro 路由", "Back on 大水牛Pro's routing"))
 					}
 					if u.app != nil {
 						u.do(func() error { return u.app.deleteProvider(id) })

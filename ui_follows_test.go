@@ -311,7 +311,7 @@ func TestSecondLinkWhileAsking(t *testing.T) {
 	noUntracked(t, tt)
 }
 
-// TestSecondNearbyCodeWhileAsking: a second Bowel's code scanned while
+// TestSecondNearbyCodeWhileAsking: a second 大水牛Pro's code scanned while
 // the first one's dialog still asks is the one the dialog names, and the
 // one 发送 sends to.
 func TestSecondNearbyCodeWhileAsking(t *testing.T) {
@@ -321,7 +321,7 @@ func TestSecondNearbyCodeWhileAsking(t *testing.T) {
 	defer tt.Close()
 	tt.Advance(time.Second)
 	if !hasTextPart(tt, "把配置发给 客厅的电视？") {
-		t.Fatalf("the dialog doesn't name the first Bowel: %q", tt.Texts())
+		t.Fatalf("the dialog doesn't name the first 大水牛Pro: %q", tt.Texts())
 	}
 	u.nearbyLinkHello(nearby.Device{Name: "书房的 Mac", Kind: nearby.KindMac, Addr: "192.168.1.61:7901"}, nil)
 	tt.Advance(time.Second)
@@ -834,7 +834,7 @@ func TestStateListKeepsFocusAsSnapshotsCome(t *testing.T) {
 	u := fixtureUI()
 	u.editSnap(func(s *Snapshot) {
 		s.State = StateError
-		s.Issue = &Issue{Level: "error", Text: "系统代理被其他程序改掉了", Detail: "网页流量现在没有经过 Bowel。", Action: "retake", Label: "重新接管"}
+		s.Issue = &Issue{Level: "error", Text: "系统代理被其他程序改掉了", Detail: "网页流量现在没有经过 大水牛Pro。", Action: "retake", Label: "重新接管"}
 		s.More = []*Issue{{Level: "warn", Text: "服务商 A 的订阅 3 天后到期", Detail: "到期后节点会失效。", Action: "site:https://example.com", Label: "去续费"}}
 	})
 	tt := ui.NewTester(u.view, 1060, 760)

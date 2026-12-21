@@ -11,7 +11,7 @@ import (
 	"github.com/oboo/moho/internal/nearby"
 )
 
-// tvNearbyUI is the fixture on 设置 with two Bowels found nearby.
+// tvNearbyUI is the fixture on 设置 with two 大水牛Pro found nearby.
 func tvNearbyUI() *UI {
 	u := fixtureUI()
 	u.page.Set("settings")
@@ -29,12 +29,12 @@ func tvNearFake(u *UI, found []nearby.Device) {
 	u.near.found.Set(found)
 }
 
-// tvNearOffer has k waiting here, as an offer sent by another Bowel.
+// tvNearOffer has k waiting here, as an offer sent by another 大水牛Pro.
 func tvNearOffer(u *UI, k nearbyAsk) {
 	u.near.ask.Set(&k)
 }
 
-// TestTVNearby: 设置 lists the Bowels found, each a row to send to, and
+// TestTVNearby: 设置 lists the 大水牛Pro found, each a row to send to, and
 // the code to send here opens and closes by remote, the focus back on
 // its row.
 func TestTVNearby(t *testing.T) {
@@ -44,7 +44,7 @@ func TestTVNearby(t *testing.T) {
 	u := tvNearbyUI()
 	tt := ui.NewTester(u.view, 960, 540)
 	tt.Advance(time.Second)
-	for _, s := range []string{"附近的 Bowel", "oboo 的 MacBook", "Pixel 9", "重新搜索", "扫码发给这台电视", "这台电视的名字"} {
+	for _, s := range []string{"附近的 大水牛Pro", "oboo 的 MacBook", "Pixel 9", "重新搜索", "扫码发给这台电视", "这台电视的名字"} {
 		if !tt.HasText(s) {
 			t.Errorf("no %q in %q", s, tt.Texts())
 		}

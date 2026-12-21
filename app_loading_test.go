@@ -15,7 +15,7 @@ import (
 // While the core reloads a config whose subscription it has to download
 // first, the config's fastest group has no node, and reading the groups
 // then has it pick its empty fallback, direct, which the core keeps for
-// 10 s. What Bowel reads every second meanwhile leaves the group alone:
+// 10 s. What 大水牛Pro reads every second meanwhile leaves the group alone:
 // once the reload is in, the group is on its node.
 func TestReloadLeavesFastestGroupsAlone(t *testing.T) {
 	a, _ := routingApp(t, nil)

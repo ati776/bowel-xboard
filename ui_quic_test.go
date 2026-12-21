@@ -62,7 +62,7 @@ func TestRouteQUICOption(t *testing.T) {
 	noUntracked(t, tt)
 }
 
-// TestRouteQUICImported: a config's own routing has no 拦下 QUIC: Bowel's
+// TestRouteQUICImported: a config's own routing has no 拦下 QUIC: 大水牛Pro's
 // group options don't apply there.
 func TestRouteQUICImported(t *testing.T) {
 	u := importedFixture(t)

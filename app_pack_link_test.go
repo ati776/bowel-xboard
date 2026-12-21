@@ -98,7 +98,7 @@ func TestGalleryLinkRefused(t *testing.T) {
 	}
 	site.publish(t, map[string]string{"hit": strings.Replace(galleryHitPack("1.0.0", ""), "names:", "minApp: 99.0.0\nnames:", 1)})
 	packCatalogP.AppVersion = "1.0.0"
-	if err := refused("one for a newer Bowel", link); err != nil && !strings.Contains(err.Error(), "99.0.0") {
+	if err := refused("one for a newer 大水牛Pro", link); err != nil && !strings.Contains(err.Error(), "99.0.0") {
 		t.Errorf("said %v", err)
 	}
 	packCatalogP.AppVersion = ""

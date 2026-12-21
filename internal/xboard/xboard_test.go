@@ -30,7 +30,7 @@ func panelServer(t *testing.T) *httptest.Server {
 		_, _ = w.Write([]byte(`{"data":{"token":"tok123","is_admin":false},"message":""}`))
 	})
 	mux.HandleFunc("/api/v1/user/getSubscribe", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "tok123" {
+		if r.Header.Get("Authorization") != "Bearer tok123" {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"message":"Unauthenticated."}`))
 			return
@@ -80,6 +80,28 @@ func TestSignInWrongPassword(t *testing.T) {
 	}
 }
 
+func TestSignInBearerPrefixedToken(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/passport/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"token":"Bearer pre123","is_admin":false}}`))
+	})
+	mux.HandleFunc("/api/v1/user/getSubscribe", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer pre123" {
+			t.Errorf("Authorization = %q", r.Header.Get("Authorization"))
+		}
+		_, _ = w.Write([]byte(`{"data":{"subscribe_url":"/api/v1/client/subscribe?token=sub789"}}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	acct, err := SignIn(context.Background(), srv.Client(), srv.URL, "a@b.c", "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acct.SubscribeURL != srv.URL+"/api/v1/client/subscribe?token=sub789" {
+		t.Fatalf("subscribe url = %q", acct.SubscribeURL)
+	}
+}
+
 func TestLegacyAuthDataAndV2Subscribe(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/passport/auth/login", func(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +112,7 @@ func TestLegacyAuthDataAndV2Subscribe(t *testing.T) {
 		_, _ = w.Write([]byte(`{"message":"not found"}`))
 	})
 	mux.HandleFunc("/api/v2/user/getSubscribe", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "legacy" {
+		if r.Header.Get("Authorization") != "Bearer legacy" {
 			t.Errorf("Authorization = %q", r.Header.Get("Authorization"))
 		}
 		_, _ = w.Write([]byte(`{"data":{"subscribe_url":"https://other.example/sub?token=1"}}`))

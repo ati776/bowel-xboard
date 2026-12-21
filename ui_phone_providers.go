@@ -852,7 +852,7 @@ func (u *UI) provPhoneEnabled(p *pal, pv ProviderView) {
 			return
 		}
 		if !on && pv.Routing.InUse {
-			u.toast(i18n.T("这份配置的路由已停用，现在用的是 Bowel 路由。重新启用后恢复", "This config's routing has stopped and Bowel's is in use. It comes back when you enable the Provider"))
+			u.toast(i18n.T("这份配置的路由已停用，现在用的是 大水牛Pro 路由。重新启用后恢复", "This config's routing has stopped and 大水牛Pro's is in use. It comes back when you enable the Provider"))
 		}
 		if u.app != nil {
 			u.do(func() error { return u.app.setProviderEnabled(id, on) })

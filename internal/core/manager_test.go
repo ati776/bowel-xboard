@@ -178,7 +178,7 @@ func TestManagerLifecycle(t *testing.T) {
 }
 
 // TestDashboardControllerBesideOwn: the dashboards' TCP controller answers
-// with its secret while Bowel's own controller (a pipe on Windows, a unix
+// with its secret while 大水牛Pro's own controller (a pipe on Windows, a unix
 // socket elsewhere) keeps working (#495).
 func TestDashboardControllerBesideOwn(t *testing.T) {
 	bin := coreBin(t)

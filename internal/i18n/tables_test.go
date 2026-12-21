@@ -133,5 +133,7 @@ func TestLanguages(t *testing.T) {
 }
 
 func hasHan(s string) bool {
+	// The product name is Han in every language; it is not a Chinese sentence.
+	s = strings.ReplaceAll(s, "大水牛Pro", "")
 	return strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Han, r) })
 }

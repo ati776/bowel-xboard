@@ -107,7 +107,7 @@ type App struct {
 	// Mac asking for an administrator: the status then offers the
 	// authorization in place of another try (issue 189).
 	proxyAdmin, dnsAdmin atomic.Bool
-	// clash is whether clash:// links come to Bowel (app_clashlinks.go).
+	// clash is whether clash:// links come to 大水牛Pro (app_clashlinks.go).
 	clash clashLinks
 	// openAtLogin is whether Moho is a login item, as last read.
 	openAtLogin bool
@@ -572,7 +572,7 @@ func (a *App) openWindow(hidden bool) {
 }
 
 // trayTrimAfter is how long all desktop windows stay hidden in the tray
-// before Bowel drops baked skin canvases and trims OS memory. Runs shortly
+// before 大水牛Pro drops baked skin canvases and trims OS memory. Runs shortly
 // after MyGo's hidden GPU/atlas reclaim (5 s) so freed buffers are returned
 // together in one pass.
 var trayTrimAfter = 6 * time.Second
@@ -1989,9 +1989,9 @@ func (a *App) updateSettingsAnd(fn func(*settings.Settings), reapply bool) error
 			continue // the core's already: it moves between listeners on reload
 		}
 		if p == a.probePort {
-			return fmt.Errorf(i18n.T("端口 %d 已被 Bowel 自己占用", "Port %d is taken by Bowel itself"), p)
+			return fmt.Errorf(i18n.T("端口 %d 已被 大水牛Pro 自己占用", "Port %d is taken by 大水牛Pro itself"), p)
 		}
-		a.nearbyYield(p) // 附近的 Bowel listens anywhere: the core's port comes first
+		a.nearbyYield(p) // 附近的 大水牛Pro listens anywhere: the core's port comes first
 		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", p))
 		if err != nil {
 			return fmt.Errorf(i18n.T("端口 %d 被其他程序占用", "Port %d is taken by another program"), p)
@@ -3716,7 +3716,7 @@ func (a *App) judgeAll(on bool, s settings.Settings, cs core.Status, tk Takeover
 		add(StateError, is)
 	}
 	if tk.System.Status == "hijacked" {
-		add(StateError, &Issue{Level: "error", Text: i18n.T("系统代理被其他程序改掉了", "Another program changed the system proxy"), Detail: i18n.T("网页流量现在没有经过 Bowel。", "Web traffic isn't going through Bowel now."), Action: "retake", Label: i18n.T("重新接管", "Take over again")})
+		add(StateError, &Issue{Level: "error", Text: i18n.T("系统代理被其他程序改掉了", "Another program changed the system proxy"), Detail: i18n.T("网页流量现在没有经过 大水牛Pro。", "Web traffic isn't going through 大水牛Pro now."), Action: "retake", Label: i18n.T("重新接管", "Take over again")})
 	}
 	if is := lockIssue(tk.Lock); is != nil {
 		if is.Level == "error" {
@@ -3823,7 +3823,7 @@ speed:
 	}
 	// Nothing is wrong yet, so the light stays green.
 	if s.Tun && a.tunStale.Load() {
-		add(StateOK, &Issue{Level: "warn", Text: i18n.T("TUN 内核需要更新", "The TUN core needs updating"), Detail: i18n.T("Bowel 升级后带了新内核，TUN 还在用旧的。授权一次就能换上，网络会中断几秒。", "This version of Bowel has a newer core and TUN still runs the old one. One authorization replaces it; the network drops for a few seconds."), Action: "tun-update", Label: i18n.T("更新", "Update")})
+		add(StateOK, &Issue{Level: "warn", Text: i18n.T("TUN 内核需要更新", "The TUN core needs updating"), Detail: i18n.T("大水牛Pro 升级后带了新内核，TUN 还在用旧的。授权一次就能换上，网络会中断几秒。", "This version of 大水牛Pro has a newer core and TUN still runs the old one. One authorization replaces it; the network drops for a few seconds."), Action: "tun-update", Label: i18n.T("更新", "Update")})
 	}
 	if is := a.tunDNSIssue(s, cs, tk); is != nil {
 		add(StateOK, is)

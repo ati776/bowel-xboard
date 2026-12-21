@@ -891,9 +891,9 @@ func (u *UI) flowDeck(p *pal, now *ui.Memo[heroNow]) {
 			case n.switching:
 				shimmer(say(i18n.T("正在切换并测速…", "Switching and testing…"), p.ink2), true, p)
 			case n.bad:
-				say(i18n.T("网页流量没有经过 Bowel", "Web traffic isn't going through Bowel"), p.ink2)
+				say(i18n.T("网页流量没有经过 大水牛Pro", "Web traffic isn't going through 大水牛Pro"), p.ink2)
 			case !n.on:
-				say(i18n.T("流量不经过 Bowel · 现在也可以先选好", "Traffic doesn't go through Bowel · you can choose ahead of time"), p.ink2)
+				say(i18n.T("流量不经过 大水牛Pro · 现在也可以先选好", "Traffic doesn't go through 大水牛Pro · you can choose ahead of time"), p.ink2)
 			case n.ok:
 				ui.Text(n.place).Style(s.FontSize(textBody), s.TextColor(p.ink2), s.NoWrap(true), s.NoShrink(true))
 				locTag(p, n.src)
@@ -2242,7 +2242,7 @@ func (u *UI) quietWord(all, one string) func() string {
 }
 
 func (u *UI) noApps() func() string {
-	return u.quietWord(i18n.T("现在没有经过 Bowel 的连接", "No connections through Bowel right now"), i18n.T("「%s」现在没有连接", "%s has no connections right now"))
+	return u.quietWord(i18n.T("现在没有经过 大水牛Pro 的连接", "No connections through 大水牛Pro right now"), i18n.T("「%s」现在没有连接", "%s has no connections right now"))
 }
 
 // watchFoot is a watching cell's last line: how many, and the way to all.

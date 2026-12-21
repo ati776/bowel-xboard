@@ -162,7 +162,7 @@ func (u *UI) appOption(p *pal, a appChoice, all []routes.Route) {
 	}
 	o := ui.ButtonBase().Key("app:"+strings.ToLower(a.Name)).Style(style.Direction(style.Horizontal), style.Gap(8), style.Align(style.Center), style.Padding(5, 8), style.Radius(p.r(radiusInner)), style.Hover(style.Background(p.hover))).
 		Label(label).Role(ui.RoleCheckBox).Checked(on)
-	// An app that skips Bowel takes no rule: picking it says why.
+	// An app that skips 大水牛Pro takes no rule: picking it says why.
 	skips := appSkipsBowel(routes.UserRule{Kind: routes.KindApp, Value: a.Name}, excludedApps(u.settingsNow()))
 	// Tell the user when this app already has a rule, and which group it is in.
 	addedBadge := ""
@@ -211,7 +211,7 @@ func (u *UI) appOption(p *pal, a appChoice, all []routes.Route) {
 			ui.Text(displayApp(a.Name)).Style(style.FontSize(textBody), style.FontWeight(500), style.TextColor(col), style.SingleLine(true), style.Grow(1), style.Basis(0), style.MinWidth(0))
 		}
 		if skips {
-			ui.Text(i18n.T("不走 Bowel", "skips Bowel")).Style(style.FontSize(textLabel), style.TextColor(p.mute), style.NoWrap(true), style.NoShrink(true))
+			ui.Text(i18n.T("不走 大水牛Pro", "skips 大水牛Pro")).Style(style.FontSize(textLabel), style.TextColor(p.mute), style.NoWrap(true), style.NoShrink(true))
 		} else if addedBadge != "" {
 			ui.Text(addedBadge).Style(style.FontSize(textLabel), style.TextColor(p.mute), style.NoWrap(true), style.NoShrink(true))
 		}

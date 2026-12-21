@@ -37,7 +37,7 @@ func TestPhoneSetupFlow(t *testing.T) {
 	tt := ui.NewTester(u.view, phoneW, phoneH)
 	tt.Advance(2 * time.Second)
 	shot(t, tt, "phone-setup-add")
-	for _, s := range []string{"欢迎使用 Bowel", "扫码", "选择文件…", "添加", "稍后再添加", "设置"} {
+	for _, s := range []string{"欢迎使用 大水牛Pro", "扫码", "选择文件…", "添加", "稍后再添加", "设置"} {
 		onScreen(t, tt, s)
 	}
 	full := fixture()

@@ -11,7 +11,7 @@ import (
 	"github.com/oboo/moho/internal/pack"
 )
 
-// LinkScheme is the scheme of Bowel's own links, which the apps register
+// LinkScheme is the scheme of 大水牛Pro's own links, which the apps register
 // with the system: bowel://add-provider?url=<subscription link> and
 // bowel://add-pack?url=<service pack link>.
 const LinkScheme = "bowel"
@@ -126,7 +126,7 @@ func linkedAddress(src string, w linkWords, plain bool) (*url.URL, error) {
 }
 
 // ClashScheme is the scheme of the one-click import links on subscription
-// sites. It is Clash clients' in common: Bowel registers it only when the
+// sites. It is Clash clients' in common: 大水牛Pro registers it only when the
 // user asks (the app's clashLinks).
 const ClashScheme = "clash"
 
@@ -142,7 +142,7 @@ func IsClashLink(raw string) bool {
 func ParseClashLink(raw string) (AddLink, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || !strings.EqualFold(u.Scheme, ClashScheme) || linkAction(u) != "install-config" {
-		return AddLink{}, errors.New(i18n.T("Bowel 只接收 clash://install-config 链接，这一条不是", "Bowel takes only clash://install-config links, and this isn't one"))
+		return AddLink{}, errors.New(i18n.T("大水牛Pro 只接收 clash://install-config 链接，这一条不是", "大水牛Pro takes only clash://install-config links, and this isn't one"))
 	}
 	w := wordsFor(LinkProvider)
 	src, q, err := linkQuery(u, w)
@@ -183,7 +183,7 @@ func linkedName(s string) string {
 func ParseAddLink(raw string) (AddLink, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || !strings.EqualFold(u.Scheme, LinkScheme) {
-		return AddLink{}, errors.New(i18n.T("这不是 Bowel 的链接", "This isn't a Bowel link"))
+		return AddLink{}, errors.New(i18n.T("这不是 大水牛Pro 的链接", "This isn't a 大水牛Pro link"))
 	}
 	var kind LinkKind
 	switch linkAction(u) {
@@ -192,7 +192,7 @@ func ParseAddLink(raw string) (AddLink, error) {
 	case "add-pack":
 		kind = LinkPack
 	default:
-		return AddLink{}, errors.New(i18n.T("这个版本的 Bowel 不认得这个链接", "This version of Bowel doesn't know this link"))
+		return AddLink{}, errors.New(i18n.T("这个版本的 大水牛Pro 不认得这个链接", "This version of 大水牛Pro doesn't know this link"))
 	}
 	w := wordsFor(kind)
 	src, _, err := linkQuery(u, w)

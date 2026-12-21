@@ -78,7 +78,7 @@ func (a *App) fetchGalleryLink(ctx context.Context, link string) (*pack.Fetched,
 		return nil, errors.New(i18n.T("服务包库里没有这个地址的包", "The gallery has no pack at this address"))
 	}
 	if a.packCatalog().Installable(e) != nil {
-		return nil, fmt.Errorf(i18n.T("需要 Bowel %s", "Needs Bowel %s"), e.MinApp)
+		return nil, fmt.Errorf(i18n.T("需要 大水牛Pro %s", "Needs 大水牛Pro %s"), e.MinApp)
 	}
 	return a.fetchGalleryPack(ctx, e)
 }

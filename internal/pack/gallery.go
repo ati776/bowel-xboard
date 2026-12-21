@@ -154,7 +154,7 @@ func BuildIndex(root string, now time.Time) (*Build, error) {
 			fs = append(Findings{{Path: "id", Msg: fmt.Sprintf("%q, but the folder is %s: name the folder as the id", p.ID, d.Name())}}, fs...)
 		}
 		if _, taken := routes.ShippedAs(d.Name()); taken {
-			fs = append(Findings{{Path: "id", Msg: fmt.Sprintf("%q is a route group or service Bowel ships: choose another id", d.Name())}}, fs...)
+			fs = append(Findings{{Path: "id", Msg: fmt.Sprintf("%q is a route group or service 大水牛Pro ships: choose another id", d.Name())}}, fs...)
 		}
 		if fs.Errors() > 0 {
 			bad = append(bad, fmt.Sprintf("%s:\n  %s", d.Name(), strings.ReplaceAll(fs.Err().Error(), "\n", "\n  ")))
@@ -222,8 +222,8 @@ var ErrSignature = errors.New("the pack index is not signed with the release key
 // ErrHash is a download that isn't what the signed index says.
 var ErrHash = errors.New("the download does not match the signed index")
 
-// ErrTooNew is a pack that needs a newer Bowel.
-var ErrTooNew = errors.New("needs a newer Bowel")
+// ErrTooNew is a pack that needs a newer 大水牛Pro.
+var ErrTooNew = errors.New("needs a newer 大水牛Pro")
 
 // Verify checks sig, the text of index.json.sig, against index.
 func Verify(pub ed25519.PublicKey, index []byte, sig string) error {
@@ -334,7 +334,7 @@ func (g *Catalog) Index(ctx context.Context, fresh bool) (*Index, error) {
 		return nil, fmt.Errorf("the pack index: %w", err)
 	}
 	if idx.Format > IndexFormat {
-		return nil, errors.New(i18n.T("服务包库的格式比这个版本的 Bowel 新，请更新 Bowel", "The gallery is newer than this version of Bowel reads: update Bowel"))
+		return nil, errors.New(i18n.T("服务包库的格式比这个版本的 大水牛Pro 新，请更新 大水牛Pro", "The gallery is newer than this version of 大水牛Pro reads: update 大水牛Pro"))
 	}
 	idx.Packs = slices.DeleteFunc(idx.Packs, func(e Entry) bool { return !idRe.MatchString(e.ID) })
 	g.mu.Lock()

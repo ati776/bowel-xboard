@@ -2,7 +2,7 @@ package i18n
 
 // The strings the move to MyGo 1.0 added: the names a screen reader gives
 // the TV's groups of choices (its tabs, its strategies, how to take what a
-// nearby Bowel sends), and the start of a rule's note that says what it
+// nearby 大水牛Pro sends), and the start of a rule's note that says what it
 // will add, which its color is chosen by. Kept apart from the main tables
 // so that work on other parts merges cleanly.
 

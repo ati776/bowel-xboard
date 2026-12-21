@@ -268,7 +268,7 @@ func (u *UI) installedSkinRow(p *pal, st *skingallery.Store, pk skingallery.Pack
 			}
 			if e, ok := galleryUpdateOf(st, g.st.Peek().idx, pk.ID); ok {
 				if err := st.Installable(e); err != nil {
-					ui.Textf(i18n.T("%s 需要 Bowel %s", "%s needs Bowel %s"), e.Version, e.MinApp).Style(style.FontSize(textLabel), style.TextColor(p.mute))
+					ui.Textf(i18n.T("%s 需要 大水牛Pro %s", "%s needs 大水牛Pro %s"), e.Version, e.MinApp).Style(style.FontSize(textLabel), style.TextColor(p.mute))
 				} else {
 					btn(p, fmt.Sprintf(i18n.T("更新到 %s", "Update to %s"), e.Version)).Key("update-" + pk.ID).OnClick(func() { u.installSkin(st, e, false) })
 				}
@@ -635,8 +635,8 @@ func (u *UI) galleryCard(p *pal, st *skingallery.Store, e skingallery.Entry, foc
 				case k.has && skingallery.Compare(e.Version, k.version) <= 0:
 					ui.Text(i18n.T("已下载", "Downloaded")).Style(style.FontSize(textMeta), style.FontWeight(600), style.TextColor(p.ink2))
 				case st.Installable(e) != nil:
-					ui.Textf(i18n.T("需要 Bowel %s", "Needs Bowel %s"), e.MinApp).Style(style.FontSize(textMeta), style.TextColor(p.mute)).
-						Tooltip(i18n.T("这款皮肤要更新版本的 Bowel 才能正确显示", "This skin needs a newer Bowel to draw right"))
+					ui.Textf(i18n.T("需要 大水牛Pro %s", "Needs 大水牛Pro %s"), e.MinApp).Style(style.FontSize(textMeta), style.TextColor(p.mute)).
+						Tooltip(i18n.T("这款皮肤要更新版本的 大水牛Pro 才能正确显示", "This skin needs a newer 大水牛Pro to draw right"))
 				case k.has:
 					btn(p, fmt.Sprintf(i18n.T("更新到 %s", "Update to %s"), e.Version)).Key("gallery-update-" + e.ID).OnClick(func() { u.installSkin(st, e, false) })
 				default:

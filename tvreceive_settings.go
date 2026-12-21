@@ -4,7 +4,7 @@ package main
 // (tvreceive.go): what takes typing, which a remote makes slow. Each form
 // does what the same setting does in the app, through the same calls. The
 // Flutter app's PhoneSettings (mobile/flutter/lib/pages/phone_settings.dart),
-// with its Tailscale and 不走 Bowel 的 App sections on Android.
+// with its Tailscale and 不走 大水牛Pro 的 App sections on Android.
 
 import (
 	"context"
@@ -45,7 +45,7 @@ type phoneConfig struct {
 
 func newPhonePanel(a *App) *phonePanel { return &phonePanel{a: a} }
 
-func (pp *phonePanel) title() string { return i18n.T("在手机上设置 Bowel", "Set up Bowel from a phone") }
+func (pp *phonePanel) title() string { return i18n.T("在手机上设置 大水牛Pro", "Set up 大水牛Pro from a phone") }
 
 var he = html.EscapeString
 
@@ -213,7 +213,7 @@ func (pp *phonePanel) ruleSets(open string) string {
 }
 
 // recvAndroid is whether the page has the sections only Android's app has
-// (Tailscale, 不走 Bowel 的 App); tests turn it on.
+// (Tailscale, 不走 大水牛Pro 的 App); tests turn it on.
 var recvAndroid = onAndroid
 
 func (pp *phonePanel) tailnet(open string, s settings.Settings) string {
@@ -260,7 +260,7 @@ func (pp *phonePanel) apps(open string, s settings.Settings) string {
 	}
 	inner := phArea("apps", i18n.T("包名", "Package names"), packagesText(s.VPNExcluded), "com.example.app", 6,
 		i18n.T("一行一个。这些 App 直接联网，不经过 VPN。", "One a line. These apps go online directly, not through the VPN."))
-	return phSection("apps", i18n.T("不走 Bowel 的 App", "Apps that skip Bowel"), phForm("apps", "apps", inner, i18n.T("保存", "Save")), "", open == "apps")
+	return phSection("apps", i18n.T("不走 大水牛Pro 的 App", "Apps that skip 大水牛Pro"), phForm("apps", "apps", inner, i18n.T("保存", "Save")), "", open == "apps")
 }
 
 func (pp *phonePanel) accent(open string, s settings.Settings) string {
@@ -760,7 +760,7 @@ func recvSubnets(form url.Values) []string {
 // Flutter app took them: spaces, lines, commas, 、.
 var recvAppsSplit = regexp.MustCompile(`[\s,，、]+`)
 
-// saveApps saves the list of apps that skip Bowel, in place of the one
+// saveApps saves the list of apps that skip 大水牛Pro, in place of the one
 // there. Every word must be a package name.
 func (pp *phonePanel) saveApps(form url.Values) (string, bool) {
 	var ids []string
@@ -780,9 +780,9 @@ func (pp *phonePanel) saveApps(form url.Values) (string, bool) {
 		return fmt.Sprintf(i18n.T("没有保存：%s", "Not saved: %s"), err), true
 	}
 	if len(ids) == 0 {
-		return i18n.T("所有 App 都走 Bowel", "Every app goes through Bowel"), false
+		return i18n.T("所有 App 都走 大水牛Pro", "Every app goes through 大水牛Pro"), false
 	}
-	return fmt.Sprintf(i18n.T("已保存，%d 个 App 不走 Bowel", "Saved: %d apps skip Bowel"), len(ids)), false
+	return fmt.Sprintf(i18n.T("已保存，%d 个 App 不走 大水牛Pro", "Saved: %d apps skip 大水牛Pro"), len(ids)), false
 }
 
 // recvShort is a word of the form as a message quotes it: not all of a

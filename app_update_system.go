@@ -82,9 +82,9 @@ func gtkTooOld(f gtkFound) string {
 	case f.gtk4 && f.minor >= updateGTKMinor:
 		return ""
 	case f.gtk4:
-		return fmt.Sprintf(i18n.T("新版本需要 GTK 4.14 或更高，这台电脑是 GTK 4.%d.%d：请先升级系统，再更新 Bowel", "The new version needs GTK 4.14 or later, and this computer has GTK 4.%d.%d: upgrade the system first, then update Bowel"), f.minor, f.micro)
+		return fmt.Sprintf(i18n.T("新版本需要 GTK 4.14 或更高，这台电脑是 GTK 4.%d.%d：请先升级系统，再更新 大水牛Pro", "The new version needs GTK 4.14 or later, and this computer has GTK 4.%d.%d: upgrade the system first, then update 大水牛Pro"), f.minor, f.micro)
 	case f.gtk3:
-		return i18n.T("新版本需要 GTK 4.14 或更高，这台电脑没有 GTK 4：请先装上 GTK 4（Debian、Ubuntu 是 libgtk-4-1）或升级系统，再更新 Bowel", "The new version needs GTK 4.14 or later, and this computer has no GTK 4: install it (libgtk-4-1 on Debian and Ubuntu) or upgrade the system first, then update Bowel")
+		return i18n.T("新版本需要 GTK 4.14 或更高，这台电脑没有 GTK 4：请先装上 GTK 4（Debian、Ubuntu 是 libgtk-4-1）或升级系统，再更新 大水牛Pro", "The new version needs GTK 4.14 or later, and this computer has no GTK 4: install it (libgtk-4-1 on Debian and Ubuntu) or upgrade the system first, then update 大水牛Pro")
 	}
 	return ""
 }

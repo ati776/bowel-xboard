@@ -342,7 +342,7 @@ func TestColimaPreviewSaysRestart(t *testing.T) {
 	noUntracked(t, tt)
 }
 
-// 测试 is offered only on a tool that goes through Bowel and has a check;
+// 测试 is offered only on a tool that goes through 大水牛Pro and has a check;
 // its result takes the place of the reason under the row.
 func TestToolTestButton(t *testing.T) {
 	needTools(t)
@@ -376,7 +376,7 @@ func TestToolTestButton(t *testing.T) {
 	if len(*tested) != 1 || (*tested)[0] != devtools.GitSSH {
 		t.Errorf("tested %q", *tested)
 	}
-	if !tt.HasText("✓ ssh -T git@github.com 经 Bowel") {
+	if !tt.HasText("✓ ssh -T git@github.com 经 大水牛Pro") {
 		t.Errorf("no result in %q", tt.Texts())
 	}
 	// Once its state changes the result says nothing about it.
@@ -389,7 +389,7 @@ func TestToolTestButton(t *testing.T) {
 		t.Error("an old result shows")
 	}
 	if tt.HasText("测试") {
-		t.Error("测试 on a tool that doesn't go through Bowel")
+		t.Error("测试 on a tool that doesn't go through 大水牛Pro")
 	}
 	noUntracked(t, tt)
 }

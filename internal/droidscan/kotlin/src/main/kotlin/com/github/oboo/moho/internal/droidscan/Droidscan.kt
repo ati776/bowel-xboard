@@ -99,7 +99,7 @@ class ScanActivity : Activity() {
 
     private val lk: Look
         get() = look ?: Look(0xDDFB4Cu, 0x171615u, "将二维码放入框内", "关闭", "打开手电筒", "关闭手电筒", "从相册选择",
-            "需要相机权限", "扫码要用相机。请在系统设置的权限里允许 Bowel 使用相机。", "去设置", "取消")
+            "需要相机权限", "扫码要用相机。请在系统设置的权限里允许 大水牛Pro 使用相机。", "去设置", "取消")
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)

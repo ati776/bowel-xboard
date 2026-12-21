@@ -94,7 +94,7 @@ func get(c *http.Client, url string) (string, error) {
 
 // A rule set that still has to come down when the core opens its ports:
 // the core takes connections then and closes them unanswered until it has
-// it. A core Bowel calls running carries the first request.
+// it. A core 大水牛Pro calls running carries the first request.
 func TestStartedCoreForwards(t *testing.T) {
 	m := realManager(t)
 	web := webServer(t)
@@ -136,7 +136,7 @@ func TestStartLeavesFastestGroupsAlone(t *testing.T) {
 		Routes: routes.Template(), Mode: "rule", MixedPort: mixed, ProbePort: probe, LogLevel: "info", TestURL: web.URL, Controller: m.ControllerFields()}
 	cfg := builtWith(t, in, func(cfg map[string]any) {
 		p := cfg["proxy-providers"].(map[string]any)["p-air"].(map[string]any)
-		// Bowel's are files: here one that takes its time to come down,
+		// 大水牛Pro's are files: here one that takes its time to come down,
 		// and DIRECT, since a download goes by the rules otherwise, which
 		// would ask the fastest group for its node themselves.
 		p["type"], p["url"], p["path"], p["proxy"] = "http", far, "./air.yaml", "DIRECT"

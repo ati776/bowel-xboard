@@ -228,7 +228,7 @@ func (u *UI) endHotkeyRec() {
 // global shortcut (generalSection).
 func (u *UI) hotkeyOption(p *pal) {
 	title := i18n.T("全局快捷键", "Global shortcut")
-	desc := i18n.T("在任何地方按下它，显示或隐藏 Bowel 的窗口", "Press it anywhere to show or hide Bowel's window")
+	desc := i18n.T("在任何地方按下它，显示或隐藏 大水牛Pro 的窗口", "Press it anywhere to show or hide 大水牛Pro's window")
 	optRow(p, title, desc, func() {
 		c := ui.Current()
 		r := &u.set.rec

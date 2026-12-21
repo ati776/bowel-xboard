@@ -342,7 +342,7 @@ func TestPhonePanel(t *testing.T) {
 	}
 }
 
-// TestPhonePanelAndroid: Android's sections, Tailscale and 不走 Bowel 的 App,
+// TestPhonePanelAndroid: Android's sections, Tailscale and 不走 大水牛Pro 的 App,
 // as the Flutter app's page had them. A page on the LAN posts them, so
 // every field is bounded and checked, and the auth key never goes back to
 // the page.

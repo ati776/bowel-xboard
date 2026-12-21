@@ -85,7 +85,7 @@ func inked(tt *ui.Tester, r ui.Rect) int {
 
 func TestHomeOffFollowsObserved(t *testing.T) {
 	onTablet(t)
-	const idle, direct = "没有经过 Bowel 的流量", "应用直接连接互联网，除非代理指向 Bowel 的端口。"
+	const idle, direct = "没有经过 大水牛Pro 的流量", "应用直接连接互联网，除非代理指向 大水牛Pro 的端口。"
 	for _, c := range observedCases {
 		t.Run(c.name, func(t *testing.T) {
 			u := observedUI(c)
@@ -99,7 +99,7 @@ func TestHomeOffFollowsObserved(t *testing.T) {
 			if hasTextPart(tt, direct) { // the headline says it
 				t.Errorf("the hero says again it isn't taken over: %q", tt.Texts())
 			}
-			if hasTextPart(tt, "流量不经过 Bowel") {
+			if hasTextPart(tt, "流量不经过 大水牛Pro") {
 				t.Errorf("the board says no traffic passes: %q", tt.Texts())
 			}
 			if got := hasTextPart(tt, idle); got == c.seen {
@@ -127,7 +127,7 @@ func TestHomeOffFollowsObserved(t *testing.T) {
 }
 
 func TestActivityOffFollowsObserved(t *testing.T) {
-	const gone, wont = "流量现在不经过 Bowel", "新的连接不会经过这里"
+	const gone, wont = "流量现在不经过 大水牛Pro", "新的连接不会经过这里"
 	for _, c := range observedCases {
 		t.Run(c.name, func(t *testing.T) {
 			u := observedUI(c)
@@ -153,7 +153,7 @@ func TestActivityOffFollowsObserved(t *testing.T) {
 			if got := tt.HasText("已关闭 1"); got != (c.name == "history") {
 				t.Errorf("closed connection counted = %v: %q", got, tt.Texts())
 			}
-			if c.seen && !hasTextPart(tt, "Bowel 现在没有接管流量，只有代理指向 Bowel 端口的应用会出现在这里。") {
+			if c.seen && !hasTextPart(tt, "大水牛Pro 现在没有接管流量，只有代理指向 大水牛Pro 端口的应用会出现在这里。") {
 				t.Errorf("no note above the connections: %q", tt.Texts())
 			}
 			if want := map[string]string{"active": "1", "history": "0", "nothing": "0"}[c.name]; !tt.HasText(want) || !tt.HasText("个活跃连接") {
@@ -174,20 +174,20 @@ func TestActivityOffBeforeFetch(t *testing.T) {
 	if !tt.HasText("1") || !tt.HasText("个活跃连接") {
 		t.Errorf("head ignores the monitor's count: %q", tt.Texts())
 	}
-	if hasTextPart(tt, "流量现在不经过 Bowel") {
+	if hasTextPart(tt, "流量现在不经过 大水牛Pro") {
 		t.Errorf("Log says no traffic passes with a connection active: %q", tt.Texts())
 	}
 	noUntracked(t, tt)
 }
 
 func TestPanelOffFollowsObserved(t *testing.T) {
-	const none, some = "流量不经过 Bowel", "只有代理指向 Bowel 端口的应用经过 Bowel"
+	const none, some = "流量不经过 大水牛Pro", "只有代理指向 大水牛Pro 端口的应用经过 大水牛Pro"
 	for _, c := range observedCases {
 		t.Run(c.name, func(t *testing.T) {
 			u := observedUI(c)
 			tt := panelTester(u, 640, false)
 			shot(t, tt, "panel-off-"+c.name)
-			wantTexts(t, tt, "未接管", "打开 Bowel")
+			wantTexts(t, tt, "未接管", "打开 大水牛Pro")
 			if got := tt.HasText(none); got == c.seen {
 				t.Errorf("%q shown = %v with traffic seen = %v: %q", none, got, c.seen, tt.Texts())
 			}

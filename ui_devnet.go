@@ -40,7 +40,7 @@ func (u *UI) devnetSection(p *pal, s settings.Settings) {
 				case ts.AcceptDNS:
 					return i18n.T("Tailscale 接管着系统 DNS（Use Tailscale DNS）", "Tailscale is taking over system DNS (Use Tailscale DNS)")
 				case ts.DNSKnown:
-					return i18n.T("未接管系统 DNS，MagicDNS 由 Bowel 经 Tailscale 网卡解析", "System DNS untouched; Bowel routes MagicDNS lookups through Tailscale")
+					return i18n.T("未接管系统 DNS，MagicDNS 由 大水牛Pro 经 Tailscale 网卡解析", "System DNS untouched; 大水牛Pro routes MagicDNS lookups through Tailscale")
 				}
 				return i18n.T("读不到 Tailscale 的 DNS 设置", "Tailscale's DNS settings can't be read")
 			}, func() string { return tailscaleMagicDNSWord(dev().Env.Tailscale) })

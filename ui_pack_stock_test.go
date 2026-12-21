@@ -28,14 +28,14 @@ func stockUI(t *testing.T) (*UI, chan configmerge.Mode) {
 	return u, got
 }
 
-// A group Bowel ships, opened from the gallery's page, is compared with the
+// A group 大水牛Pro ships, opened from the gallery's page, is compared with the
 // one here: nothing is fetched, and merging is what is chosen at first.
 func TestPackStockAsk(t *testing.T) {
 	u, got := stockUI(t)
 	u.askPack("https://bowel.dev/packs/#ai")
 	view := func() { u.packDialog(palette()) }
 	packLooks(t, view, 1060, 760, "pack-stock", func(tt *ui.Tester) {
-		wantParts(t, tt, "AI 服务", "这是 Bowel 自带的路由组。", "你改过的", "已停用：Grok", "移到了别的路由组：Poe", "关闭或改过的规则：1 条",
+		wantParts(t, tt, "AI 服务", "这是 大水牛Pro 自带的路由组。", "你改过的", "已停用：Grok", "移到了别的路由组：Poe", "关闭或改过的规则：1 条",
 			"你自己加的规则：1 条", "合并", "没有要添加的", "覆盖", "并删除你加的 1 条规则", "节点和出口设置、你自己建的服务都不变。")
 		if hasTextPart(tt, "你没有的") {
 			t.Error("nothing is missing")

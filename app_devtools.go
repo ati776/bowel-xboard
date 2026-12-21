@@ -251,7 +251,7 @@ func runDevtoolsCLI(args []string) error {
 		log.Println(err)
 	}
 	if len(changed) == 0 && err == nil {
-		fmt.Println("Bowel had not written anything.")
+		fmt.Println("大水牛Pro had not written anything.")
 	}
 	for _, id := range changed {
 		fmt.Println("removed:", id)

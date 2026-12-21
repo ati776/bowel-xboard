@@ -148,7 +148,7 @@ func (o Options) planApply(id string) (Change, error) {
 	case Shell:
 		rel := o.shellRel()
 		if rel == "" {
-			return c, errors.New(i18n.T("Bowel 只会接入 zsh 和 bash 的终端环境", "Bowel only connects the terminals of zsh and bash"))
+			return c, errors.New(i18n.T("大水牛Pro 只会接入 zsh 和 bash 的终端环境", "大水牛Pro only connects the terminals of zsh and bash"))
 		}
 		if o.netcat() == "" && o.shell() != "bash" {
 			return c, errNoNetcat()

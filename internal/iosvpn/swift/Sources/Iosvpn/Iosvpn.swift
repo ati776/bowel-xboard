@@ -111,9 +111,9 @@ final class TunnelVPN: VPN, @unchecked Sendable {
         let m = try await NETunnelProviderManager.loadAllFromPreferences().first ?? NETunnelProviderManager()
         let proto = m.protocolConfiguration as? NETunnelProviderProtocol ?? NETunnelProviderProtocol()
         proto.providerBundleIdentifier = tunnelID
-        proto.serverAddress = "Bowel"
+        proto.serverAddress = "大水牛Pro"
         m.protocolConfiguration = proto
-        m.localizedDescription = "Bowel"
+        m.localizedDescription = "大水牛Pro"
         m.isEnabled = true
         // 断线后自动接管, as the Flutter app's CoreHost set it: connect
         // whenever there is a network, until stop takes it away.

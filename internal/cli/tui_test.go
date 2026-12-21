@@ -143,7 +143,7 @@ func TestTUIPages(t *testing.T) {
 			t.Errorf("line %d is %d wide: %q", i, visWidth(l), l)
 		}
 	}
-	for _, want := range []string{"Bowel", "● Node down", "1 Overview", "6 Settings", "●  Takeover", "●  System proxy", "○  TUN", "Allow LAN",
+	for _, want := range []string{"大水牛Pro", "● Node down", "1 Overview", "6 Settings", "●  Takeover", "●  System proxy", "○  TUN", "Allow LAN",
 		"No subscription yet", "Press a to add one", "🇭🇰 香港 01 (Auto)", "[⏎] Toggle / choose node   [a] Add subscription   [m] Mode   [?] Help   [q] Quit"} {
 		if !strings.Contains(text(ui), want) {
 			t.Errorf("the overview lacks %q:\n%s", want, text(ui))
@@ -206,11 +206,11 @@ func TestTUIPages(t *testing.T) {
 	// The name is on the theme color: the nearest of 256, or the color
 	// itself where the terminal has them all; without one it is bold.
 	ui.set.Settings = map[string]json.RawMessage{"accent": json.RawMessage(`"#DDFB4C"`)}
-	if h := ui.view()[0]; !strings.Contains(h, "\x1b[1;30;48;5;191m Bowel \x1b[0m") {
+	if h := ui.view()[0]; !strings.Contains(h, "\x1b[1;30;48;5;191m 大水牛Pro \x1b[0m") {
 		t.Errorf("the name: %q", h)
 	}
 	ui.c.env.Getenv = func(k string) string { return map[string]string{"COLORTERM": "truecolor"}[k] }
-	if h := ui.view()[0]; !strings.Contains(h, "\x1b[1;30;48;2;221;251;76m Bowel \x1b[0m") {
+	if h := ui.view()[0]; !strings.Contains(h, "\x1b[1;30;48;2;221;251;76m 大水牛Pro \x1b[0m") {
 		t.Errorf("the name in true color: %q", h)
 	}
 	ui.set.Settings["accent"] = json.RawMessage(`"ink"`)
@@ -291,7 +291,7 @@ func TestTUISettingsTableAndFooter(t *testing.T) {
 			t.Errorf("the settings table shows %q:\n%s", raw, body)
 		}
 	}
-	if got, want := strings.TrimSpace(footerText(ui)), "allowLan · Devices on the same network can use Bowel as their proxy"; got != want {
+	if got, want := strings.TrimSpace(footerText(ui)), "allowLan · Devices on the same network can use 大水牛Pro as their proxy"; got != want {
 		t.Errorf("selected detail = %q, want %q", got, want)
 	}
 
@@ -889,7 +889,7 @@ func TestTUIGone(t *testing.T) {
 	ui.c.cl.close()
 	ui.c.cl = nil
 	ui.poll(false)
-	if ui.err == nil || !strings.Contains(text(ui), "Bowel isn't running") {
+	if ui.err == nil || !strings.Contains(text(ui), "大水牛Pro isn't running") {
 		t.Fatalf("no word of it:\n%s", text(ui))
 	}
 	ui.c.env.Socket = good

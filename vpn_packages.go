@@ -1,6 +1,6 @@
 package main
 
-// The list of apps that skip Bowel (Settings.VPNExcluded) as text, to copy
+// The list of apps that skip 大水牛Pro (Settings.VPNExcluded) as text, to copy
 // between phones, versions and clients: one package name per line, as the
 // Flutter app wrote it (mobile/flutter/lib/app/app_list.dart), so a list
 // copied from either version pastes into the other.

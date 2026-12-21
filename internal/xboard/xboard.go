@@ -1,5 +1,5 @@
 // Package xboard signs in to an Xboard panel's user API and turns the
-// account into a subscription link Bowel can use as a provider.
+// account into a subscription link 大水牛Pro can use as a provider.
 package xboard
 
 import (
@@ -38,7 +38,7 @@ func SubscriptionHeaders() map[string]string {
 	return map[string]string{AppSecretHeader: AppSecret}
 }
 
-// Account is what Bowel keeps of an Xboard login. The password is kept so
+// Account is what 大水牛Pro keeps of an Xboard login. The password is kept so
 // that the subscription link can be fetched again after it expires; the
 // file it is in is readable by the user alone.
 type Account struct {
@@ -125,11 +125,18 @@ func SubscribeURL(ctx context.Context, client *http.Client, panel, token string)
 	for _, endpoint := range []string{base + "/api/v1/user/getSubscribe", base + "/api/v2/user/getSubscribe"} {
 		env, status, err := call(ctx, client, http.MethodGet, endpoint, token, nil, "")
 		if err != nil {
-			lastErr = err
-			continue
+			return "", err
 		}
 		if status >= 400 {
-			lastErr = apiError(env, status)
+			err := apiError(env, status)
+			if status == http.StatusUnauthorized || status == http.StatusForbidden {
+				return "", err
+			}
+			// A missing route is what triggers the next endpoint; a more
+			// useful error from an earlier endpoint is kept instead.
+			if lastErr == nil || status != http.StatusNotFound {
+				lastErr = err
+			}
 			continue
 		}
 		if sub := subscribeFrom(env.Data); sub != "" {
@@ -179,14 +186,17 @@ func call(ctx context.Context, client *http.Client, method, endpoint, bearer str
 		return envelope{}, 0, err
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "Bowel")
+	req.Header.Set("User-Agent", "大水牛Pro")
 	if AppSecret != "" {
 		req.Header.Set(AppSecretHeader, AppSecret)
 	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	if bearer != "" {
+	if bearer = strings.TrimSpace(bearer); bearer != "" {
+		if !strings.HasPrefix(strings.ToLower(bearer), "bearer ") {
+			bearer = "Bearer " + bearer
+		}
 		req.Header.Set("Authorization", bearer)
 	}
 	resp, err := client.Do(req)

@@ -50,9 +50,9 @@ func TestBelowSetsTheBuiltInsAside(t *testing.T) {
 
 func TestApartFrom(t *testing.T) {
 	all := Template()
-	ApartFrom(all, func(n string) bool { return n == "流媒体" || n == "流媒体 (Bowel)" || n == "开发·自动" })
+	ApartFrom(all, func(n string) bool { return n == "流媒体" || n == "流媒体 (大水牛Pro)" || n == "开发·自动" })
 	for _, r := range all {
-		want := map[string]string{"media": "流媒体 (Bowel 2)", "dev": "开发 (Bowel)"}[r.ID]
+		want := map[string]string{"media": "流媒体 (大水牛Pro 2)", "dev": "开发 (大水牛Pro)"}[r.ID]
 		if r.CoreName != want {
 			t.Errorf("%s = %q, want %q", r.ID, r.CoreName, want)
 		}

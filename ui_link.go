@@ -30,7 +30,7 @@ type linkAsk struct {
 	add func(ctx context.Context, src string) (ProviderView, error)
 }
 
-// onOpenURL takes a bowel:// or clash:// link the system opened Bowel with, at launch
+// onOpenURL takes a bowel:// or clash:// link the system opened 大水牛Pro with, at launch
 // or while it runs. Any web page can open one, so nothing is added here:
 // the window comes up and asks first. On the main thread.
 func (a *App) onOpenURL(raw string) {
@@ -44,9 +44,9 @@ func (a *App) onOpenURL(raw string) {
 		}
 		return
 	}
-	// A Bowel's code, https://bowel.dev/s#<address>, the camera scanned.
+	// A 大水牛Pro's code, https://bowel.dev/s#<address>, the camera scanned.
 	if addr, ok := nearby.ParseLink(raw); ok {
-		log.Println("link: send to the Bowel at", addr)
+		log.Println("link: send to the 大水牛Pro at", addr)
 		a.showWindow()
 		if u := a.uiRef(); u != nil {
 			u.openNearbyLink(addr) // ui_link_nearby.go
@@ -70,7 +70,7 @@ func (a *App) onOpenURL(raw string) {
 }
 
 // readLink reads a bowel:// link, or a clash:// one where the user lets
-// Bowel take them.
+// 大水牛Pro take them.
 func (a *App) readLink(raw string) (provider.AddLink, error) {
 	switch {
 	case !provider.IsClashLink(raw):
@@ -154,7 +154,7 @@ func (u *UI) linkAsked(p *pal, panel ui.Element, l provider.AddLink, why string)
 		if l.Plain {
 			ui.Text(i18n.T("这个地址是 http，没有加密：途经的网络能看到它，也能改动下载的节点。", "This address is http, so it isn't encrypted: networks on the way can see it and change the nodes you download.")).Style(style.FontSize(textBody), style.FontWeight(600), style.TextColor(p.warn))
 		}
-		ui.Text(i18n.T("网页也能打开这种链接。只在你认得这个来源时添加：添加后 Bowel 会下载它的节点，并按设定自动更新。", "Any web page can open such a link. Add it only if you know this source: Bowel then downloads its nodes and keeps them updated.")).Style(style.FontSize(textBody), style.TextColor(p.ink2))
+		ui.Text(i18n.T("网页也能打开这种链接。只在你认得这个来源时添加：添加后 大水牛Pro 会下载它的节点，并按设定自动更新。", "Any web page can open such a link. Add it only if you know this source: 大水牛Pro then downloads its nodes and keeps them updated.")).Style(style.FontSize(textBody), style.TextColor(p.ink2))
 		dialogFoot(func() {
 			button(p, i18n.T("取消", "Cancel"), ctlPlain, ctlM).Key("link-cancel").OnClick(func() { k.open.Set(false) })
 			pill(p, i18n.T("添加", "Add"), true).Key("link-add").AutoFocus().OnClick(func() {

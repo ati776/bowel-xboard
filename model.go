@@ -75,7 +75,7 @@ type Snapshot struct {
 	ConfigPath string            `json:"configPath"`
 	// OpenAtLogin: Moho is a login item.
 	OpenAtLogin bool `json:"openAtLogin"`
-	// ClashLinks is whether clash:// links open Bowel.
+	// ClashLinks is whether clash:// links open 大水牛Pro.
 	ClashLinks ClashLinksView `json:"clashLinks"`
 	// LoginNeedsAdmin: on Windows the program is marked to run as
 	// administrator, and Windows then skips it at login.

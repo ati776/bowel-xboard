@@ -24,20 +24,21 @@
       "bin/dev.moho.app.core.bin": "core.entitlements.plist"
     },
     "infoPlist": {
-      "NSCameraUsageDescription": "bowel 用摄像头扫描订阅或节点的二维码。"
+      "NSCameraUsageDescription": "大水牛Pro 用摄像头扫描订阅或节点的二维码。"
     }
   },
   "ios": {
     "identifier": "com.oboo.bowel",
     "infoPlist": {
-      "NSCameraUsageDescription": "bowel 用摄像头扫描订阅或节点的二维码。",
-      "NSLocalNetworkUsageDescription": "找到同一网络里的 Bowel，互相发送配置。",
+      "NSCameraUsageDescription": "大水牛Pro 用摄像头扫描订阅或节点的二维码。",
+      "NSLocalNetworkUsageDescription": "找到同一网络里的 大水牛Pro，互相发送配置。",
       "NSBonjourServices": [
         "_bowel._tcp"
       ]
     }
   },
   "android": {
+    "identifier": "com.dashuiniu.Pro",
     "adaptiveIcon": {
       "foreground": "assets/icon/android-foreground.png",
       "background": "#FFF4E6"
@@ -49,7 +50,7 @@
     "appLinks": [
       "bowel.dev/s"
     ],
-    "launcherAlias": "com.oboo.bowel.MainActivity",
+    "launcherAlias": "com.dashuiniu.Pro.MainActivity",
     "abis": [
       "arm64",
       "arm"

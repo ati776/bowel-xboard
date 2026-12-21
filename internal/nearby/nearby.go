@@ -1,4 +1,4 @@
-// Package nearby is how one Bowel hands its configuration to another on the
+// Package nearby is how one 大水牛Pro hands its configuration to another on the
 // same network: each serves a small HTTP endpoint, finds the others by
 // DNS-SD (the _bowel._tcp service), and sends an offer that waits until the
 // person at the other end takes it (merging or overwriting) or turns it down.
@@ -22,10 +22,10 @@ import (
 	"unicode/utf8"
 )
 
-// Service is the DNS-SD service type every Bowel advertises.
+// Service is the DNS-SD service type every 大水牛Pro advertises.
 const Service = "_bowel._tcp"
 
-// DefaultPort is where a Bowel listens unless it is taken; the port in use is
+// DefaultPort is where a 大水牛Pro listens unless it is taken; the port in use is
 // advertised, and carried by the QR link.
 const DefaultPort = 7901
 
@@ -45,7 +45,7 @@ const (
 	KindTV      = "tv"
 )
 
-// Device is a Bowel as the others see it.
+// Device is a 大水牛Pro as the others see it.
 type Device struct {
 	// ID is the install's own, random and kept: two devices may share a name.
 	ID      string `json:"id"`
@@ -78,13 +78,13 @@ const (
 )
 
 // LinkPrefix starts the link a receiver's QR code holds. It is https, not
-// bowel://, so any scanner opens it: the phone's camera, WeChat. With Bowel
+// bowel://, so any scanner opens it: the phone's camera, WeChat. With 大水牛Pro
 // installed the system opens the app (Universal Links, Android App Links);
 // otherwise bowel.dev/s says how to get it. The address is after the #,
 // which browsers never send to the server.
 const LinkPrefix = "https://bowel.dev/s#"
 
-// Link is the QR link of a Bowel reached at addr.
+// Link is the QR link of a 大水牛Pro reached at addr.
 func Link(addr string) string { return LinkPrefix + addr }
 
 // ParseLink is the address a QR link names, if s is one: the https link, or

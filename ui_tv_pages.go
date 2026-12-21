@@ -34,7 +34,7 @@ func tvPage(key string, body func()) {
 
 // ---- 活动 ----
 
-// tvActivity is 活动: who is online through Bowel and how fast, and what
+// tvActivity is 活动: who is online through 大水牛Pro and how fast, and what
 // just went out, side by side; then the desktop's page with every
 // connection.
 func (u *UI) tvActivity(p *pal) {
@@ -78,7 +78,7 @@ func (u *UI) tvActivity(p *pal) {
 				tvSection(p, i18n.T("谁在用", "Who's using it"))
 				apps := func() []AppRate { a := t().Apps; return a[:min(len(a), 8)] }
 				ui.Show(func() bool { return len(t().Apps) == 0 }, func() {
-					ui.Text(i18n.T("现在没有经过 Bowel 的连接", "No connections go through Bowel now")).Style(s.FontSize(tvBody), tvInk(p, p.mute))
+					ui.Text(i18n.T("现在没有经过 大水牛Pro 的连接", "No connections go through 大水牛Pro now")).Style(s.FontSize(tvBody), tvInk(p, p.mute))
 				})
 				top := func() int64 {
 					top := int64(1)
@@ -387,7 +387,7 @@ func (u *UI) tvSwitchRow(p *pal, key, label string, sub func() string, on, busy 
 			}
 			return i18n.T("关", "Off")
 		}).Style(s.FontSize(tvSmall+1), s.FontWeight(700), tvInk(p, p.ink2), s.NoWrap(true), s.NoShrink(true))
-		// Bowel's switch, as the phone's switch rows draw it.
+		// 大水牛Pro's switch, as the phone's switch rows draw it.
 		knob := ui.AnimateTo(func() float32 {
 			if on() {
 				return 1

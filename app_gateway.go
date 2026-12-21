@@ -45,7 +45,7 @@ type gwProbe struct {
 // gatewayPrompt is what the administrator dialog says when it is shown
 // for the gateway, with or without TUN's installation.
 func gatewayPrompt() string {
-	return i18n.T("Bowel 需要授权以启用网关模式（只需一次）", "Bowel needs authorization to turn on gateway mode (only once)")
+	return i18n.T("大水牛Pro 需要授权以启用网关模式（只需一次）", "大水牛Pro needs authorization to turn on gateway mode (only once)")
 }
 
 // gatewayOn is whether the gateway should be in effect: wanted, and TUN
