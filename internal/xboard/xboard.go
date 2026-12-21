@@ -240,7 +240,7 @@ func tokenFrom(raw json.RawMessage) string {
 	// whenever the panel sends it, and only fall back to token on older
 	// panels that put the API credential there.
 	for _, k := range []string{"auth_data", "access_token", "token"} {
-		if v := strings.TrimSpace(strings.Trim(string(m[k]), `"`)); v != "" && v != "null" {
+		if v := rawString(m, k); v != "" {
 			return v
 		}
 	}
@@ -261,11 +261,23 @@ func subscribeFrom(raw json.RawMessage) string {
 		return ""
 	}
 	for _, k := range []string{"subscribe_url", "subscribeUrl", "subscribe_link", "link", "url"} {
-		if v := strings.TrimSpace(strings.Trim(string(m[k]), `"`)); v != "" && v != "null" {
+		// Unmarshal, don't trim quotes: PHP's json_encode escapes "/" as
+		// "\/", and a URL kept that way has no host to download from.
+		if v := rawString(m, k); v != "" {
 			return v
 		}
 	}
 	return ""
+}
+
+// rawString reads one JSON string field without the quotes and escapes
+// json.Unmarshal leaves alone.
+func rawString(m map[string]json.RawMessage, key string) string {
+	var s string
+	if json.Unmarshal(m[key], &s) != nil {
+		return ""
+	}
+	return strings.TrimSpace(s)
 }
 
 func messageFrom(env envelope) string {

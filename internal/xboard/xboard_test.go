@@ -35,7 +35,7 @@ func panelServer(t *testing.T) *httptest.Server {
 			_, _ = w.Write([]byte(`{"status":"fail","message":"未登录或登陆已过期"}`))
 			return
 		}
-		_, _ = w.Write([]byte(`{"data":{"subscribe_url":"/api/v1/client/subscribe?token=sub456"},"message":""}`))
+		_, _ = w.Write([]byte(`{"data":{"subscribe_url":"https:\/\/ss1.example\/sss\/sub456"},"message":""}`))
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -67,7 +67,7 @@ func TestSignIn(t *testing.T) {
 	if acct.Token != "Bearer tok123" || acct.Email != "me@example.com" || acct.PanelURL != srv.URL {
 		t.Fatalf("account = %+v", acct)
 	}
-	if acct.SubscribeURL != srv.URL+"/api/v1/client/subscribe?token=sub456" {
+	if acct.SubscribeURL != "https://ss1.example/sss/sub456" {
 		t.Fatalf("subscribe url = %q", acct.SubscribeURL)
 	}
 }
