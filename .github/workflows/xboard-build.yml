@@ -100,11 +100,15 @@ jobs:
           path: out/android/*
 
   macos:
-    runs-on: macos-26
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        arch: [arm64, amd64]
+        include:
+          - arch: arm64
+            runner: macos-26
+          - arch: amd64
+            runner: macos-26-intel
     steps:
       - uses: actions/checkout@v7
 
