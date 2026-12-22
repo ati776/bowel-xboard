@@ -174,6 +174,7 @@ func (u *UI) accountCardDesktop(p *pal) {
 			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Text(func() string { return accountNameText(u.accountLook().v) }).Style(style.FontSize(textSection), style.FontWeight(600), style.TextColor(p.ink), style.SingleLine(true), style.Ellipsis("…"))
 				ui.Text(func() string { return accountEmailText(u.accountLook().v) }).Style(style.FontSize(textMeta), style.TextColor(p.mute), style.SingleLine(true), style.Ellipsis("…"))
+				u.accountActions(p, false)
 			})
 			accountDivider(p, false)
 			ui.Column().Style(style.Width(220), style.NoShrink(true), style.Gap(2)).Children(func() {
@@ -243,6 +244,42 @@ func (u *UI) accountCardPhone(p *pal) {
 					ui.Text(i18n.T("流量重置", "Traffic reset")).Style(style.FontSize(phoneTextLabel), style.TextColor(p.mute), style.LetterSpacing(trackLabel), style.NoWrap(true))
 					ui.Text(func() string { return accountResetText(u.accountLook().v, time.Now()) }).Style(style.FontSize(phoneTextNote), style.FontWeight(600), style.TextColor(p.ink), style.SingleLine(true))
 				})
+			})
+			u.accountActions(p, true)
+		})
+	})
+}
+
+// accountActions are the account's ways out: sign out back to the login
+// screen, and on desktop hide the main window into the tray.
+func (u *UI) accountActions(p *pal, phone bool) {
+	rowStyle := []style.Attr{style.Gap(space2), style.Align(style.Center)}
+	if phone {
+		rowStyle = append(rowStyle, style.Justify(style.End))
+	} else {
+		rowStyle = append(rowStyle, style.Margin(2, 0, 0, 0))
+	}
+	ui.Row().Key("account-actions").Style(rowStyle...).Children(func() {
+		label := i18n.T("退出登录", "Sign out")
+		var logout ui.Element
+		if phone {
+			logout = phoneBtnSmall(p, label)
+		} else {
+			logout = button(p, label, ctlDanger, ctlS)
+		}
+		logout.Key("account-logout").OnClick(func() {
+			u.xbLogout()
+		})
+		ui.Show(func() bool { return desktopServices() }, func() {
+			label := i18n.T("放进托盘", "Minimize to tray")
+			var put ui.Element
+			if phone {
+				put = phoneBtnSmall(p, label)
+			} else {
+				put = button(p, label, ctlPlain, ctlS)
+			}
+			put.Key("account-tray").OnClick(func() {
+				u.hideWindow()
 			})
 		})
 	})

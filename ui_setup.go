@@ -57,12 +57,21 @@ func (u *UI) setupLeave() {
 }
 
 // setupReadyNow says whether a source is there, the second step's, followed.
-func (u *UI) setupReadyNow() bool { return len(u.snap.Get().Providers) > 0 }
+// After signing out the login form comes first again, even while the last
+// snapshot still lists the provider that was just removed.
+func (u *UI) setupReadyNow() bool {
+	return len(u.snap.Get().Providers) > 0 && !u.xb.relogin.Get()
+}
 
 func (u *UI) setupPage(p *pal) {
 	c := ui.Current()
 	// Traffic taken over ends the first run: there is nothing left to set up.
-	ui.Watch(func() bool { s := u.snap.Get(); return len(s.Providers) > 0 && s.Takeover.On }, func(done, _ bool) {
+	// After signing out, the setup screen is showing the login form again
+	// while the last snapshot may still have the old provider.
+	ui.Watch(func() bool {
+		s := u.snap.Get()
+		return len(s.Providers) > 0 && s.Takeover.On && !u.xb.relogin.Get()
+	}, func(done, _ bool) {
 		if done {
 			u.setupLeave()
 		}

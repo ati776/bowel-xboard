@@ -48,12 +48,48 @@ func (a *App) setXboardErr(err error) {
 	a.xbErr.Store(&msg)
 }
 
-// xboardPanelName is the provider's name for a panel: its host.
+// xboardPanelName is the provider name shown for the panel. The panel's
+// host stays out of the interface.
 func xboardPanelName(panel string) string {
+	return productName
+}
+
+// xboardLegacyPanelName is the name older versions gave the provider: the
+// panel host. It is kept only to recognise that provider when signing in
+// again.
+func xboardLegacyPanelName(panel string) string {
 	if u, err := url.Parse(panel); err == nil && u.Host != "" {
 		return u.Host
 	}
 	return "Xboard"
+}
+
+// xboardProviderDisplay hides the panel host from a subscription provider
+// that the Xboard account made, including providers named after the host
+// by older versions: the name becomes the product name and the source
+// address is not shown.
+func xboardProviderDisplay(p provider.Provider) (string, string) {
+	name, source := p.Name, maskSource(p)
+	if p.Kind != provider.Subscription {
+		return name, source
+	}
+	host := ""
+	if u, err := url.Parse(p.Source); err == nil {
+		host = u.Host
+	}
+	xboardName := p.Name == productName || p.Name == "Xboard" || strings.Contains(p.Name, "Xboard") ||
+		(host != "" && strings.EqualFold(strings.TrimSpace(p.Name), host))
+	if xboardName {
+		return productName, ""
+	}
+	return name, source
+}
+
+// xboardProviderName is the display name of a provider, without the panel
+// host.
+func xboardProviderName(p provider.Provider) string {
+	name, _ := xboardProviderDisplay(p)
+	return name
 }
 
 // xboardSignIn signs in with panel, email and password, fetches the
@@ -141,7 +177,7 @@ func (a *App) xboardApply(ctx context.Context, acct xboard.Account, addIfMissing
 	// or one pasted by hand): use it instead of adding a duplicate.
 	for _, p := range a.providers.List() {
 		if p.Kind == provider.Subscription && p.Source == acct.SubscribeURL {
-			if p.Name == xboardPanelName(acct.PanelURL) || p.Name == "Xboard" || strings.Contains(p.Name, "Xboard") {
+			if p.Name == xboardPanelName(acct.PanelURL) || p.Name == xboardLegacyPanelName(acct.PanelURL) || p.Name == "Xboard" || strings.Contains(p.Name, "Xboard") {
 				if _, err := a.providers.SetHeaders(p.ID, headers); err != nil {
 					return "", err
 				}

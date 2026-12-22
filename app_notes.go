@@ -121,6 +121,7 @@ func (a *App) noteChanges() {
 	seen := map[string]bool{}
 	for _, p := range provs {
 		seen[p.ID] = true
+		pname := xboardProviderName(p)
 		was, known := j.provs[p.ID]
 		now := was
 		now.at, now.err = p.UpdatedAt, p.Error
@@ -129,9 +130,9 @@ func (a *App) noteChanges() {
 		case !known:
 			now.nodes = nodes
 		case p.Error != "" && p.Error != was.err:
-			a.addNote(Note{Kind: noteProvider, Name: p.Name, From: p.Error, Bad: true})
+			a.addNote(Note{Kind: noteProvider, Name: pname, From: p.Error, Bad: true})
 		case p.UpdatedAt.After(was.at):
-			a.addNote(Note{Kind: noteProvider, Name: p.Name})
+			a.addNote(Note{Kind: noteProvider, Name: pname})
 			now.fresh = true
 		}
 		// The core lists the new nodes a little after: the note says then how
@@ -140,7 +141,7 @@ func (a *App) noteChanges() {
 			added, removed := nodesDiff(was.nodes, nodes)
 			now.nodes = nodes
 			if now.fresh && len(was.nodes) > 0 {
-				if i := slices.IndexFunc(j.notes, func(n Note) bool { return n.Kind == noteProvider && n.Name == p.Name && !n.Bad }); i >= 0 {
+				if i := slices.IndexFunc(j.notes, func(n Note) bool { return n.Kind == noteProvider && n.Name == pname && !n.Bad }); i >= 0 {
 					j.notes[i].Added, j.notes[i].Removed = added, removed
 				}
 			}

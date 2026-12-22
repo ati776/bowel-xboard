@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/oboo/moho/internal/provider"
 	"github.com/oboo/moho/internal/xboard"
 )
 
@@ -89,5 +90,27 @@ func TestAccountViewWithoutDetails(t *testing.T) {
 	v := a.accountView()
 	if v == nil || v.Loaded || v.Username != "a@b.c" || v.Email != "a@b.c" {
 		t.Fatalf("account without details = %+v", v)
+	}
+}
+
+func TestXboardProviderHidesPanelHost(t *testing.T) {
+	p := provider.Provider{Kind: provider.Subscription, Name: "app.117741.xyz", Source: "https://app.117741.xyz/sss/abc"}
+	if name, source := xboardProviderDisplay(p); name != productName || source != "" {
+		t.Errorf("legacy xboard provider = %q, %q", name, source)
+	}
+	p = provider.Provider{Kind: provider.Subscription, Name: productName, Source: "https://app.117741.xyz/sss/abc"}
+	if name, source := xboardProviderDisplay(p); name != productName || source != "" {
+		t.Errorf("xboard provider = %q, %q", name, source)
+	}
+	p = provider.Provider{Kind: provider.Subscription, Name: "我的订阅", Source: "https://app.117741.xyz/sss/abc"}
+	if name, source := xboardProviderDisplay(p); name != "我的订阅" || source == "" {
+		t.Errorf("ordinary provider = %q, %q", name, source)
+	}
+	p = provider.Provider{Kind: provider.Link, Name: "app.117741.xyz"}
+	if name, _ := xboardProviderDisplay(p); name != "app.117741.xyz" {
+		t.Errorf("link provider renamed = %q", name)
+	}
+	if got := xboardPanelName("https://app.117741.xyz"); got != productName {
+		t.Errorf("new provider name = %q", got)
 	}
 }

@@ -47,6 +47,9 @@ type xboardUI struct {
 	has     *ui.Signal[bool]
 	acct    *ui.Signal[xboard.Account]
 	lastErr *ui.Signal[string] // why the last refresh failed
+	// relogin: the account just signed out, so the setup screen is showing
+	// the login form again and must not be left by its takeover watcher.
+	relogin *ui.Signal[bool]
 }
 
 func newXboardUI(a *App) xboardUI {
@@ -70,6 +73,7 @@ func newXboardUI(a *App) xboardUI {
 		has:            ui.NewSignal(false),
 		acct:           ui.NewSignal(xboard.Account{}),
 		lastErr:        ui.NewSignal(""),
+		relogin:        ui.NewSignal(false),
 	}
 	if a != nil {
 		if acct, ok := a.xboardAccount(); ok {
@@ -96,6 +100,7 @@ func (u *UI) xbApplyAccount(acct xboard.Account) {
 	u.xb.has.Set(true)
 	u.xb.acct.Set(acct)
 	u.xb.fill(acct)
+	u.xb.relogin.Set(false)
 }
 
 // xboardAfterSync is called on the main thread when the start-up refresh
@@ -627,13 +632,25 @@ func (u *UI) xbLogout() {
 				u.xb.err.Set(err.Error())
 				return
 			}
-			u.xb.has.Set(false)
-			u.xb.acct.Set(xboard.Account{})
-			u.xb.password.Set("")
-			u.xb.lastErr.Set("")
-			u.toast(i18n.T("已退出 Xboard 账号", "Signed out"))
+			u.xbSignedOut()
 		})
 	}()
+}
+
+// xbSignedOut is the main thread's state after the account was forgotten:
+// back to the home login screen.
+func (u *UI) xbSignedOut() {
+	u.xb.has.Set(false)
+	u.xb.acct.Set(xboard.Account{})
+	u.xb.password.Set("")
+	u.xb.lastErr.Set("")
+	u.xb.mode.Set(xbModeLogin)
+	u.xb.manual.Set(false)
+	u.xb.dlg.Set(false)
+	u.xb.relogin.Set(true)
+	u.page.Set("home")
+	u.setup.on.Set(true)
+	u.toast(i18n.T("已退出 Xboard 账号", "Signed out"))
 }
 
 // ---- Account button and dialog (Providers page) ----
@@ -690,7 +707,6 @@ func (u *UI) xbAccountInfo(p *pal) {
 	dialogTitle(p, i18n.T("Xboard 账号", "Xboard account"))
 	ui.Column().Style(style.Gap(4)).Children(func() {
 		ui.Text(acct.Email).Style(style.FontSize(textRow), style.FontWeight(600), style.TextColor(p.ink), style.SingleLine(true), style.Ellipsis("…"))
-		ui.Text(acct.PanelURL).Style(style.FontSize(textMeta), style.TextColor(p.mute), style.SingleLine(true), style.Ellipsis("…")).Tooltip(acct.PanelURL)
 		sync := i18n.T("已登录", "Signed in")
 		if !acct.UpdatedAt.IsZero() {
 			sync = i18n.T("上次同步 ", "Last synced ") + acct.UpdatedAt.Local().Format("2006-01-02 15:04")

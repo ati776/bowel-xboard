@@ -3865,7 +3865,8 @@ speed:
 }
 
 func (a *App) providerView(p provider.Provider) ProviderView {
-	v := ProviderView{ID: p.ID, Name: p.Name, Kind: string(p.Kind), Source: maskSource(p), Enabled: p.Enabled,
+	name, source := xboardProviderDisplay(p)
+	v := ProviderView{ID: p.ID, Name: name, Kind: string(p.Kind), Source: source, Enabled: p.Enabled,
 		AutoUpdate: (p.IntervalMinutes() + 59) / 60, AutoUpdateMinutes: p.IntervalMinutes(), UpdatedAt: p.UpdatedAt, Error: p.Error, Hidden: p.Hidden}
 	v.Routing = a.providerRouting(p)
 	if ch := p.Chain; ch != nil {
