@@ -11,12 +11,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/egoist/mygo"
 
 	"github.com/oboo/moho/internal/i18n"
 	"github.com/oboo/moho/internal/xboard"
@@ -352,10 +355,93 @@ func (a *App) RefreshTickets(ctx context.Context) error {
 	return a.ticketRefresh(ctx)
 }
 
-// TicketCreate opens a ticket on the panel. Level is 0 low, 1 medium, 2 high.
-func (a *App) TicketCreate(ctx context.Context, subject string, level int, message string) error {
+// TicketImage is one image chosen from this computer, before it is uploaded
+// to the panel.
+type TicketImage struct {
+	Name string
+	Data []byte
+}
+
+// PickTicketImages asks for up to five images for a ticket or a reply. The
+// panel takes JPG, PNG, GIF and WebP images of at most 2MB each.
+func (a *App) PickTicketImages(ctx context.Context) ([]TicketImage, error) {
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Parent: mygo.CallerWindow(ctx), Title: i18n.T("添加图片", "Add images"), Multiple: true,
+		Filters: []mygo.FileFilter{{
+			Name:       i18n.T("图片", "Images"),
+			Extensions: []string{"png", "jpg", "jpeg", "gif", "webp"},
+			MIMETypes:  []string{"image/*"},
+		}},
+	})
+	if err != nil || len(paths) == 0 {
+		return nil, err
+	}
+	if len(paths) > xboard.TicketImageLimit {
+		return nil, fmt.Errorf(i18n.T("每张工单或回复最多添加 %d 张图片", "A ticket or reply can have at most %d images"), xboard.TicketImageLimit)
+	}
+	out := make([]TicketImage, 0, len(paths))
+	for _, path := range paths {
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, err
+		}
+		if info.Size() > xboard.TicketImageMaxBytes {
+			return nil, errors.New(i18n.T("单张图片不能超过 2MB，请压缩后上传", "Each image must be 2MB or smaller"))
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		if err := xboard.CheckTicketImage(data); err != nil {
+			return nil, err
+		}
+		out = append(out, TicketImage{Name: filepath.Base(path), Data: data})
+	}
+	return out, nil
+}
+
+// TicketUploadImage uploads one image to the panel and returns the address
+// to attach to a ticket or reply.
+func (a *App) TicketUploadImage(ctx context.Context, name string, data []byte) (string, error) {
+	if err := xboard.CheckTicketImage(data); err != nil {
+		return "", err
+	}
+	var url string
 	err := a.ticketCall(ctx, func(acct xboard.Account) error {
-		return xboard.CreateTicket(ctx, a.http, acct.PanelURL, acct.Token, subject, level, message)
+		got, err := xboard.UploadTicketImage(ctx, a.http, acct.PanelURL, acct.Token, name, data)
+		if err != nil {
+			return err
+		}
+		url = got
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return url, nil
+}
+
+// TicketImage downloads an image attached to a ticket.
+func (a *App) TicketImage(ctx context.Context, ref string) ([]byte, error) {
+	var data []byte
+	err := a.ticketCall(ctx, func(acct xboard.Account) error {
+		got, err := xboard.FetchTicketImage(ctx, a.http, acct.PanelURL, acct.Token, ref)
+		if err != nil {
+			return err
+		}
+		data = got
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+// TicketCreate opens a ticket on the panel. Level is 0 low, 1 medium, 2 high.
+func (a *App) TicketCreate(ctx context.Context, subject string, level int, message string, images ...string) error {
+	err := a.ticketCall(ctx, func(acct xboard.Account) error {
+		return xboard.CreateTicket(ctx, a.http, acct.PanelURL, acct.Token, subject, level, message, images...)
 	})
 	if err != nil {
 		return err
@@ -365,9 +451,9 @@ func (a *App) TicketCreate(ctx context.Context, subject string, level int, messa
 }
 
 // TicketReply adds a message from the user to an open ticket.
-func (a *App) TicketReply(ctx context.Context, id int, message string) error {
+func (a *App) TicketReply(ctx context.Context, id int, message string, images ...string) error {
 	err := a.ticketCall(ctx, func(acct xboard.Account) error {
-		return xboard.ReplyTicket(ctx, a.http, acct.PanelURL, acct.Token, id, message)
+		return xboard.ReplyTicket(ctx, a.http, acct.PanelURL, acct.Token, id, message, images...)
 	})
 	if err != nil {
 		return err

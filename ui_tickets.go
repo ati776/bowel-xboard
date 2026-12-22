@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	_ "golang.org/x/image/webp" // WebP is one of the formats the panel accepts for ticket images
 
 	"github.com/oboo/moho/internal/i18n"
 	"github.com/oboo/moho/internal/xboard"
@@ -30,7 +32,34 @@ type ticketThread struct {
 }
 
 func sameTicketThread(a, b ticketThread) bool {
-	return a.id == b.id && a.ticket == b.ticket && a.loaded == b.loaded && slices.Equal(a.messages, b.messages)
+	return a.id == b.id && a.ticket == b.ticket && a.loaded == b.loaded &&
+		slices.EqualFunc(a.messages, b.messages, func(x, y xboard.TicketMessage) bool {
+			return x.ID == y.ID && x.TicketID == y.TicketID && x.IsMe == y.IsMe &&
+				x.Message == y.Message && x.CreatedAt == y.CreatedAt && x.UpdatedAt == y.UpdatedAt &&
+				slices.Equal(x.Images, y.Images)
+		})
+}
+
+// ticketDraftImage is an image picked for a new ticket or a reply. It keeps
+// the uploaded bytes and the decoded preview.
+type ticketDraftImage struct {
+	Name string
+	Data []byte
+	Src  ui.ImageSource
+}
+
+// ticketImageView is the image open in the viewer dialog.
+type ticketImageView struct {
+	Name string
+	Src  ui.ImageSource
+}
+
+// ticketImageState is one ticket image's download. Only the UI goroutine
+// changes it; downloads deliver their result through win.Update.
+type ticketImageState struct {
+	src     ui.ImageSource
+	err     string
+	loading bool
 }
 
 type ticketsUI struct {
@@ -61,28 +90,43 @@ type ticketsUI struct {
 	closeID  *ui.Signal[int]
 	// closingOne is a close request running for the end of the dialog.
 	closingOne *ui.Signal[int]
+
+	// Images picked for the new-ticket form and the reply composer, and
+	// the image open in the viewer.
+	newImages   *ui.Signal[[]*ticketDraftImage]
+	replyImages *ui.Signal[[]*ticketDraftImage]
+	viewer      *ui.Signal[*ticketImageView]
+	// Ticket images downloaded for the conversation, keyed by their panel
+	// address. imageRev wakes the conversation when one finishes.
+	images   map[string]*ticketImageState
+	imageRev *ui.Signal[int]
 }
 
 func newTicketsUI() ticketsUI {
 	return ticketsUI{
-		open:       ui.NewSignal(0),
-		detailID:   ui.NewSignal(0),
-		detail:     ui.NewSignalFunc(ticketThread{}, sameTicketThread),
-		loading:    ui.NewSignal(false),
-		detailErr:  ui.NewSignal(""),
-		refreshing: ui.NewSignal(false),
-		sending:    ui.NewSignal(false),
-		replying:   ui.NewSignal(false),
-		closing:    ui.NewSignal(false),
-		actionErr:  ui.NewSignal(""),
-		compose:    ui.NewSignal(false),
-		subject:    ui.NewSignal(""),
-		body:       ui.NewSignal(""),
-		level:      ui.NewSignal(0),
-		reply:      ui.NewSignal(""),
-		closeDlg:   ui.NewSignal(false),
-		closeID:    ui.NewSignal(0),
-		closingOne: ui.NewSignal(0),
+		open:        ui.NewSignal(0),
+		detailID:    ui.NewSignal(0),
+		detail:      ui.NewSignalFunc(ticketThread{}, sameTicketThread),
+		loading:     ui.NewSignal(false),
+		detailErr:   ui.NewSignal(""),
+		refreshing:  ui.NewSignal(false),
+		sending:     ui.NewSignal(false),
+		replying:    ui.NewSignal(false),
+		closing:     ui.NewSignal(false),
+		actionErr:   ui.NewSignal(""),
+		compose:     ui.NewSignal(false),
+		subject:     ui.NewSignal(""),
+		body:        ui.NewSignal(""),
+		level:       ui.NewSignal(0),
+		reply:       ui.NewSignal(""),
+		closeDlg:    ui.NewSignal(false),
+		closeID:     ui.NewSignal(0),
+		closingOne:  ui.NewSignal(0),
+		newImages:   ui.NewSignalFunc([]*ticketDraftImage(nil), slices.Equal),
+		replyImages: ui.NewSignalFunc([]*ticketDraftImage(nil), slices.Equal),
+		viewer:      ui.NewSignal[*ticketImageView](nil),
+		images:      map[string]*ticketImageState{},
+		imageRev:    ui.NewSignal(0),
 	}
 }
 
@@ -109,6 +153,7 @@ func (u *UI) ticketsPage(p *pal) {
 	ui.Show(func() bool { return u.xb.dlg.Get() && u.onPage("tickets") }, func() { u.xbAccountDialog(p) })
 	ui.Show(func() bool { return u.tk.compose.Get() && !onPhone() }, func() { u.ticketsComposeDialog(p) })
 	ui.Show(func() bool { return u.tk.closeDlg.Get() }, func() { u.ticketsCloseDialog(p) })
+	u.ticketImageViewer(p)
 	// Entering the tab refreshes once; the app's poller keeps it fresh after.
 	ui.Watch(func() bool { return u.onPage("tickets") && u.xb.has.Get() }, func(on, _ bool) {
 		if on {
@@ -143,6 +188,11 @@ func (u *UI) ticketRefresh() {
 func (u *UI) ticketLoad(id int) {
 	if id <= 0 {
 		return
+	}
+	if cur := u.tk.detail.Peek(); cur.id != id {
+		// An unsent reply belongs to the thread it was written in.
+		u.tk.reply.Set("")
+		u.tk.replyImages.Set(nil)
 	}
 	u.tk.detailID.Set(id)
 	u.tk.loading.Set(true)
@@ -192,7 +242,36 @@ func (u *UI) ticketResetCompose() {
 	u.tk.subject.Set("")
 	u.tk.body.Set("")
 	u.tk.level.Set(0)
+	u.tk.newImages.Set(nil)
 	u.tk.actionErr.Set("")
+}
+
+func ticketDraftCopy(in []*ticketDraftImage) []*ticketDraftImage {
+	if len(in) == 0 {
+		return nil
+	}
+	return append([]*ticketDraftImage(nil), in...)
+}
+
+// ticketUploadDrafts uploads the picked images one at a time, keeping the
+// panel addresses returned by upload. It stops at the first failure so
+// the caller can show the reason and keep the drafts for a retry.
+func (u *UI) ticketUploadDrafts(ctx context.Context, images []*ticketDraftImage) ([]string, error) {
+	if len(images) == 0 {
+		return nil, nil
+	}
+	refs := make([]string, 0, len(images))
+	for _, img := range images {
+		if img == nil {
+			continue
+		}
+		ref, err := u.app.TicketUploadImage(ctx, img.Name, img.Data)
+		if err != nil {
+			return nil, err
+		}
+		refs = append(refs, ref)
+	}
+	return refs, nil
 }
 
 func (u *UI) ticketSubmit(done func()) {
@@ -201,21 +280,26 @@ func (u *UI) ticketSubmit(done func()) {
 	}
 	subject := strings.TrimSpace(u.tk.subject.Peek())
 	body := strings.TrimSpace(u.tk.body.Peek())
+	images := ticketDraftCopy(u.tk.newImages.Peek())
 	switch {
 	case subject == "":
 		u.tk.actionErr.Set(i18n.T("请填写工单主题", "Enter a subject"))
 		return
-	case body == "":
-		u.tk.actionErr.Set(i18n.T("请填写工单内容", "Enter a message"))
+	case body == "" && len(images) == 0:
+		u.tk.actionErr.Set(i18n.T("请填写工单内容或添加图片", "Enter a message or add an image"))
 		return
 	}
 	level := u.tk.level.Peek()
 	u.tk.actionErr.Set("")
 	u.tk.sending.Set(true)
 	go func() {
-		ctx, cancel := context.WithTimeout(bg(), 45*time.Second)
+		ctx, cancel := context.WithTimeout(bg(), 3*time.Minute)
 		defer cancel()
-		err := u.app.TicketCreate(ctx, subject, level, body)
+		var err error
+		refs, err := u.ticketUploadDrafts(ctx, images)
+		if err == nil {
+			err = u.app.TicketCreate(ctx, subject, level, body, refs...)
+		}
 		if u.win == nil {
 			return
 		}
@@ -238,16 +322,21 @@ func (u *UI) ticketReply(id int) {
 		return
 	}
 	message := strings.TrimSpace(u.tk.reply.Peek())
-	if message == "" {
-		u.tk.actionErr.Set(i18n.T("请填写回复内容", "Enter a reply"))
+	images := ticketDraftCopy(u.tk.replyImages.Peek())
+	if message == "" && len(images) == 0 {
+		u.tk.actionErr.Set(i18n.T("请填写回复内容或添加图片", "Enter a reply or add an image"))
 		return
 	}
 	u.tk.actionErr.Set("")
 	u.tk.replying.Set(true)
 	go func() {
-		ctx, cancel := context.WithTimeout(bg(), 45*time.Second)
+		ctx, cancel := context.WithTimeout(bg(), 3*time.Minute)
 		defer cancel()
-		err := u.app.TicketReply(ctx, id, message)
+		var err error
+		refs, err := u.ticketUploadDrafts(ctx, images)
+		if err == nil {
+			err = u.app.TicketReply(ctx, id, message, refs...)
+		}
 		if u.win == nil {
 			return
 		}
@@ -258,6 +347,7 @@ func (u *UI) ticketReply(id int) {
 				return
 			}
 			u.tk.reply.Set("")
+			u.tk.replyImages.Set(nil)
 			u.ticketLoad(id)
 		})
 	}()
@@ -491,8 +581,8 @@ func (u *UI) ticketDeskThread(p *pal, id int) {
 					ui.Show(func() bool { return th.loaded && len(th.messages) == 0 }, func() {
 						ui.Text(i18n.T("这张工单还没有消息。", "This ticket has no messages yet.")).Style(style.FontSize(textBody), style.TextColor(p.mute))
 					})
-					for _, m := range th.messages {
-						u.ticketMessageBubble(p, m, false)
+					for mi, m := range th.messages {
+						u.ticketMessageBubble(p, m, false, mi)
 					}
 				})
 			})
@@ -548,7 +638,7 @@ func (u *UI) ticketThreadHead(p *pal, id int, t xboard.Ticket, phone bool) {
 	})
 }
 
-func (u *UI) ticketMessageBubble(p *pal, m xboard.TicketMessage, phone bool) {
+func (u *UI) ticketMessageBubble(p *pal, m xboard.TicketMessage, phone bool, mi int) {
 	align := style.Start
 	if m.IsMe {
 		align = style.End
@@ -562,19 +652,293 @@ func (u *UI) ticketMessageBubble(p *pal, m xboard.TicketMessage, phone bool) {
 			ui.Text(who).Style(style.FontSize(textMeta), style.TextColor(p.mute))
 			ui.Text(ticketMessageTime(m.CreatedAt)).Style(style.FontSize(textMeta), style.TextColor(p.faint))
 		})
-		bg := p.card
-		col := p.ink
-		edge := p.hair
-		if m.IsMe {
-			bg = p.accent.Mix(p.card, .78)
-			edge = p.accent.Mix(p.card, .55)
+		if m.Message != "" {
+			bg := p.card
+			col := p.ink
+			edge := p.hair
+			if m.IsMe {
+				bg = p.accent.Mix(p.card, .78)
+				edge = p.accent.Mix(p.card, .55)
+			}
+			maxW := style.Percent(82)
+			if phone {
+				maxW = style.Percent(88)
+			}
+			ui.Text(m.Message).Style(style.MaxWidth(maxW), style.Padding(9, 12), style.Radius(p.r(radiusCard)), style.Background(bg), style.BorderWidth(1), style.BorderColor(edge),
+				style.FontSize(textBody), style.LineHeight(leadText), style.TextColor(col))
 		}
-		maxW := style.Percent(82)
-		if phone {
-			maxW = style.Percent(88)
+		if len(m.Images) > 0 {
+			u.ticketMessageImages(p, m.Images, phone, mi)
 		}
-		ui.Text(m.Message).Style(style.MaxWidth(maxW), style.Padding(9, 12), style.Radius(p.r(radiusCard)), style.Background(bg), style.BorderWidth(1), style.BorderColor(edge),
-			style.FontSize(textBody), style.LineHeight(leadText), style.TextColor(col))
+	})
+}
+
+// ticketImagePicker shows the picked images for the new-ticket form or the
+// reply composer, with buttons to add and remove them.
+func (u *UI) ticketImagePicker(p *pal, dest *ui.Signal[[]*ticketDraftImage], key string, phone bool) {
+	ui.Dynamic(func() {
+		list := dest.Get()
+		busy := u.tk.sending.Get() || u.tk.replying.Get()
+		ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+			ui.Row().Style(style.Gap(space2), style.Align(style.Center)).Children(func() {
+				var b ui.Element
+				if phone {
+					b = phoneBtnSmall(p, i18n.T("添加图片", "Add images"))
+				} else {
+					b = button(p, i18n.T("添加图片", "Add images"), ctlPlain, ctlS)
+				}
+				b.Key(key + "-add")
+				if busy || len(list) >= xboard.TicketImageLimit {
+					b.Disabled(true)
+				}
+				b.OnClick(func() {
+					if !busy && len(list) < xboard.TicketImageLimit {
+						u.ticketPickImages(dest)
+					}
+				})
+				ui.Text(func() string {
+					if len(list) == 0 {
+						return fmt.Sprintf(i18n.T("最多 %d 张，每张不超过 2MB", "Up to %d images, 2MB each"), xboard.TicketImageLimit)
+					}
+					return fmt.Sprintf(i18n.T("已选 %d/%d 张，每张不超过 2MB", "%d/%d selected, 2MB each"), len(list), xboard.TicketImageLimit)
+				}).Style(style.FontSize(textMeta), style.TextColor(p.mute))
+			})
+			if len(list) > 0 {
+				ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Start)).Children(func() {
+					for i, img := range list {
+						i, img := i, img
+						if img == nil {
+							continue
+						}
+						u.ticketDraftThumb(p, img, key+"-"+strconv.Itoa(i), phone, busy, func() { u.ticketRemoveImage(dest, i) })
+					}
+				})
+			}
+		})
+	})
+}
+
+func (u *UI) ticketDraftThumb(p *pal, img *ticketDraftImage, key string, phone, busy bool, remove func()) {
+	size := float32(60)
+	if phone {
+		size = 56
+	}
+	ui.Box().Key(key).Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(p.r(radiusCard)), style.Overflow(style.Clip),
+		style.BorderWidth(1), style.BorderColor(p.hair), style.Background(p.hair2)).Children(func() {
+		view := ui.ButtonBase().Key(key + "-view").Label(i18n.T("查看图片", "View image")).OnClick(func() {
+			u.tk.viewer.Set(&ticketImageView{Name: img.Name, Src: img.Src})
+		})
+		view.Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(style.Fill), style.Height(style.Fill), style.Padding(0), style.Radius(0), style.Pressed(style.Opacity(.82)))
+		view.Children(func() {
+			ui.Image(func() ui.ImageSource { return img.Src }).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+		})
+		x := ui.ButtonBase().Key(key + "-remove").Label(i18n.T("移除图片", "Remove image")).OnClick(func() {
+			if !busy {
+				remove()
+			}
+		})
+		x.Style(style.Position(style.Absolute), style.Right(2), style.Top(2), style.Width(20), style.Height(20), style.Padding(0), style.Radius(p.r(radiusPill)),
+			style.Background(p.ink.Alpha(.74)), style.Align(style.Center), style.Justify(style.Center), style.ZIndex(1))
+		if busy {
+			x.Disabled(true)
+		}
+		x.Children(func() {
+			ui.Text("×").Style(style.FontSize(13), style.FontWeight(700), style.TextColor(p.card), style.NoWrap(true))
+		})
+	})
+}
+
+func (u *UI) ticketPickImages(dest *ui.Signal[[]*ticketDraftImage]) {
+	if u.app == nil || u.tk.sending.Peek() || u.tk.replying.Peek() {
+		return
+	}
+	u.tk.actionErr.Set("")
+	go func() {
+		ctx, cancel := context.WithTimeout(bg(), 2*time.Minute)
+		defer cancel()
+		picked, err := u.app.PickTicketImages(ctx)
+		var drafts []*ticketDraftImage
+		if err == nil {
+			for _, im := range picked {
+				src, derr := ui.DecodeImage(im.Data)
+				if derr != nil {
+					err = fmt.Errorf(i18n.T("无法读取图片「%s」", "Couldn't read image %q"), im.Name)
+					break
+				}
+				drafts = append(drafts, &ticketDraftImage{Name: im.Name, Data: im.Data, Src: src})
+			}
+		}
+		if u.win == nil {
+			return
+		}
+		u.win.Update(func() {
+			if err != nil {
+				u.tk.actionErr.Set(err.Error())
+				return
+			}
+			if len(drafts) == 0 {
+				return
+			}
+			cur := dest.Peek()
+			if len(cur)+len(drafts) > xboard.TicketImageLimit {
+				u.tk.actionErr.Set(fmt.Sprintf(i18n.T("每张工单或回复最多添加 %d 张图片", "A ticket or reply can have at most %d images"), xboard.TicketImageLimit))
+				return
+			}
+			dest.Set(append(append([]*ticketDraftImage(nil), cur...), drafts...))
+		})
+	}()
+}
+
+func (u *UI) ticketRemoveImage(dest *ui.Signal[[]*ticketDraftImage], idx int) {
+	if u.tk.sending.Peek() || u.tk.replying.Peek() {
+		return
+	}
+	cur := dest.Peek()
+	if idx < 0 || idx >= len(cur) {
+		return
+	}
+	next := make([]*ticketDraftImage, 0, len(cur)-1)
+	next = append(next, cur[:idx]...)
+	next = append(next, cur[idx+1:]...)
+	dest.Set(next)
+	u.tk.actionErr.Set("")
+}
+
+// ticketImage returns the cached download state for a panel image address,
+// starting a download the first time it is asked for.
+func (u *UI) ticketImage(ref string) *ticketImageState {
+	if ref == "" {
+		return &ticketImageState{err: i18n.T("图片不可用", "Image unavailable")}
+	}
+	if u.tk.images == nil {
+		u.tk.images = map[string]*ticketImageState{}
+	}
+	if st := u.tk.images[ref]; st != nil {
+		return st
+	}
+	st := &ticketImageState{}
+	u.tk.images[ref] = st
+	if u.app == nil {
+		st.err = i18n.T("图片不可用", "Image unavailable")
+		return st
+	}
+	u.ticketFetchImage(ref)
+	return st
+}
+
+func (u *UI) ticketFetchImage(ref string) {
+	st := u.tk.images[ref]
+	if st == nil || u.app == nil {
+		return
+	}
+	st.loading = true
+	st.err = ""
+	go func() {
+		ctx, cancel := context.WithTimeout(bg(), 30*time.Second)
+		defer cancel()
+		data, err := u.app.TicketImage(ctx, ref)
+		var src ui.ImageSource
+		if err == nil {
+			src, err = ui.DecodeImage(data)
+			if err != nil {
+				err = errors.New(i18n.T("无法解析这张图片，请确认格式正确", "Couldn't read this image; check that it is valid"))
+			}
+		}
+		if u.win == nil {
+			return
+		}
+		u.win.Update(func() {
+			st := u.tk.images[ref]
+			if st == nil {
+				return
+			}
+			st.loading = false
+			if err != nil {
+				st.err = err.Error()
+				st.src = nil
+			} else {
+				st.err = ""
+				st.src = src
+			}
+			u.tk.imageRev.Set(u.tk.imageRev.Peek() + 1)
+		})
+	}()
+}
+
+func (u *UI) ticketRetryImage(ref string) {
+	if u.app == nil {
+		return
+	}
+	st := u.ticketImage(ref)
+	if st.loading {
+		return
+	}
+	u.ticketFetchImage(ref)
+	u.tk.imageRev.Set(u.tk.imageRev.Peek() + 1)
+}
+
+func (u *UI) ticketMessageImages(p *pal, refs []string, phone bool, mi int) {
+	size := float32(112)
+	if phone {
+		size = 96
+	}
+	ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Start)).Children(func() {
+		for ii, ref := range refs {
+			ref, ii := ref, ii
+			ui.Dynamic(func() {
+				_ = u.tk.imageRev.Get()
+				st := u.ticketImage(ref)
+				key := fmt.Sprintf("ticket-image-%d-%d", mi, ii)
+				ui.Box().Key(key).Style(style.Width(size), style.Height(size), style.Radius(p.r(radiusCard)), style.Overflow(style.Clip),
+					style.BorderWidth(1), style.BorderColor(p.hair), style.Background(p.hair2), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					switch {
+					case st == nil || st.loading:
+						ui.Text(i18n.T("加载中…", "Loading…")).Style(style.FontSize(textMeta), style.TextColor(p.mute))
+					case st.err != "":
+						b := ui.ButtonBase().Key(key + "-retry").Label(i18n.T("加载失败，点击重试", "Couldn't load; try again")).OnClick(func() {
+							u.ticketRetryImage(ref)
+						})
+						b.Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(space2), style.Align(style.Center), style.Justify(style.Center), style.Gap(2),
+							style.Background(p.paper), style.Pressed(style.Background(p.hair2)))
+						b.Children(func() {
+							ui.Text(i18n.T("加载失败", "Couldn't load")).Style(style.FontSize(textMeta), style.FontWeight(600), style.TextColor(p.signal))
+							ui.Text(i18n.T("点击重试", "Try again")).Style(style.FontSize(textMeta), style.TextColor(p.mute))
+						})
+					default:
+						b := ui.ButtonBase().Key(key + "-view").Label(i18n.T("查看图片", "View image")).OnClick(func() {
+							u.tk.viewer.Set(&ticketImageView{Src: st.src})
+						})
+						b.Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(0), style.Pressed(style.Opacity(.82)))
+						b.Children(func() {
+							ui.Image(func() ui.ImageSource { return st.src }).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+						})
+					}
+				})
+			})
+		}
+	})
+}
+
+func (u *UI) ticketImageViewer(p *pal) {
+	ui.DialogFor(u.tk.viewer, func(v *ticketImageView, panel ui.Element) {
+		panel.Key("ticket-image-viewer")
+		dialogBox(panel, p, 820, func() {
+			ui.Row().Style(style.Gap(space2), style.Align(style.Center)).Children(func() {
+				title := i18n.T("查看图片", "View image")
+				if v.Name != "" {
+					title = v.Name
+				}
+				ui.Text(title).Style(style.FontSize(textSection), style.FontWeight(600), style.TextColor(p.ink), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+				b := button(p, i18n.T("关闭", "Close"), ctlPlain, ctlS).Key("ticket-image-close")
+				b.OnClick(func() { u.tk.viewer.Set(nil) })
+			})
+			ui.Box().Style(style.Width(style.Fill), style.Height(func() float32 {
+				win := ui.Current().Size().Get()
+				return max(160, min(620, win.Height-210))
+			}), style.Radius(p.r(radiusCard)), style.Background(p.hair2), style.Overflow(style.Clip)).Children(func() {
+				ui.Image(func() ui.ImageSource { return v.Src }).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill))
+			})
+		})
 	})
 }
 
@@ -593,6 +957,7 @@ func (u *UI) ticketReplyComposer(p *pal, id int, phone bool) {
 	}
 	ui.Column().Style(style.NoShrink(true), style.Gap(space2), style.Padding(space2, padX, space3, padX), style.BorderColor(p.hair), style.BorderWidth(1, 0, 0, 0)).Children(func() {
 		u.ticketArea(p, u.tk.reply, "ticket-reply-input", i18n.T("写下回复…", "Write a reply…"), 2)
+		u.ticketImagePicker(p, u.tk.replyImages, "ticket-reply-images", phone)
 		u.ticketsErrorLine(p)
 		ui.Row().Style(style.Gap(space2), style.Align(style.Center)).Children(func() {
 			if !phone {
@@ -685,6 +1050,7 @@ func (u *UI) ticketsComposeDialog(p *pal) {
 			ctlField(sub, p, ctlM).Style(style.Width(style.Fill))
 			u.ticketLevelRow(p)
 			u.ticketAreaField(p, u.tk.body, "ticket-body", i18n.T("请描述遇到的问题", "Describe the problem"))
+			u.ticketImagePicker(p, u.tk.newImages, "ticket-new-images", false)
 			u.ticketsErrorLine(p)
 			ui.DynamicOn(u.tk.sending.Get, func(busy bool) {
 				dialogFoot(func() {
@@ -853,7 +1219,7 @@ func init() {
 func (u *UI) ticketPhoneCompose(p *pal, r *ui.Route) {
 	shown := func() bool { return u.phoneShown(r) }
 	ui.Watch(shown, func(on, _ bool) {
-		if on && u.tk.subject.Peek() == "" && u.tk.body.Peek() == "" {
+		if on && u.tk.subject.Peek() == "" && u.tk.body.Peek() == "" && len(u.tk.newImages.Peek()) == 0 {
 			u.ticketResetCompose()
 		}
 	})
@@ -869,6 +1235,7 @@ func (u *UI) ticketPhoneCompose(p *pal, r *ui.Route) {
 				ctlField(sub, p, ctlM).Style(style.Width(style.Fill))
 				u.ticketLevelRow(p)
 				u.ticketAreaField(p, u.tk.body, "ticket-body", i18n.T("请描述遇到的问题", "Describe the problem"))
+				u.ticketImagePicker(p, u.tk.newImages, "ticket-new-images", true)
 				u.ticketsErrorLine(p)
 				ui.DynamicOn(u.tk.sending.Get, func(busy bool) {
 					word := i18n.T("提交工单", "Submit ticket")
@@ -892,6 +1259,7 @@ func (u *UI) ticketPhoneCompose(p *pal, r *ui.Route) {
 			})
 		})
 	})
+	u.ticketImageViewer(p)
 }
 
 func (u *UI) ticketPhoneDetail(p *pal, r *ui.Route, id int) {
@@ -951,8 +1319,8 @@ func (u *UI) ticketPhoneDetail(p *pal, r *ui.Route, id int) {
 							ui.Show(func() bool { return th.loaded && len(th.messages) == 0 }, func() {
 								ui.Text(i18n.T("这张工单还没有消息。", "This ticket has no messages yet.")).Style(style.FontSize(phoneTextBody), style.TextColor(p.mute))
 							})
-							for _, m := range th.messages {
-								u.ticketMessageBubble(p, m, true)
+							for mi, m := range th.messages {
+								u.ticketMessageBubble(p, m, true, mi)
 							}
 						})
 					})
@@ -963,4 +1331,5 @@ func (u *UI) ticketPhoneDetail(p *pal, r *ui.Route, id int) {
 			})
 		})
 	})
+	u.ticketImageViewer(p)
 }

@@ -1,8 +1,12 @@
 package xboard
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -53,6 +57,128 @@ func TestFetchTicketMessages(t *testing.T) {
 	}
 	if !msgs[0].IsMe || msgs[1].IsMe || msgs[1].Message != "已处理" {
 		t.Fatalf("messages: %+v", msgs)
+	}
+}
+
+func TestFetchTicketImages(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"data":{"id":7,"subject":"图","message":[{"id":1,"is_me":false,"message":"看","images":["/storage/tickets/a.png","/storage/tickets/b.png"],"created_at":1}]}}`)
+	}))
+	defer srv.Close()
+	_, msgs, err := FetchTicket(context.Background(), srv.Client(), srv.URL, "tok", 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 1 || len(msgs[0].Images) != 2 || msgs[0].Images[0] != "/storage/tickets/a.png" {
+		t.Fatalf("images: %+v", msgs)
+	}
+}
+
+func ticketTestPNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	for y := 0; y < 4; y++ {
+		for x := 0; x < 4; x++ {
+			img.SetRGBA(x, y, color.RGBA{200, 40, 20, 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestUploadAndFetchTicketImage(t *testing.T) {
+	pngData := ticketTestPNG(t)
+	var gotAuth, gotSecret, gotName, gotType string
+	var uploaded []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/user/ticket/upload":
+			gotAuth = r.Header.Get("Authorization")
+			gotSecret = r.Header.Get(AppSecretHeader)
+			f, h, err := r.FormFile("file")
+			if err != nil {
+				t.Errorf("multipart file: %v", err)
+				http.Error(w, "bad form", 400)
+				return
+			}
+			defer f.Close()
+			gotName, gotType = h.Filename, h.Header.Get("Content-Type")
+			uploaded, _ = io.ReadAll(f)
+			io.WriteString(w, `{"status":"success","data":{"url":"/storage/tickets/a.png"}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/storage/tickets/a.png":
+			if r.Header.Get("Authorization") != "Bearer tok" {
+				t.Errorf("image auth = %q", r.Header.Get("Authorization"))
+			}
+			w.Header().Set("Content-Type", "image/png")
+			w.Write(pngData)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	ref, err := UploadTicketImage(ctx, srv.Client(), srv.URL, "tok", "a.png", pngData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref != "/storage/tickets/a.png" {
+		t.Fatalf("ref = %q", ref)
+	}
+	if gotAuth != "Bearer tok" || gotSecret != AppSecret || gotName != "a.png" || gotType != "image/png" || !bytes.Equal(uploaded, pngData) {
+		t.Errorf("upload: auth=%q secret=%q name=%q type=%q bytes=%d", gotAuth, gotSecret, gotName, gotType, len(uploaded))
+	}
+	got, err := FetchTicketImage(ctx, srv.Client(), srv.URL, "tok", ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, pngData) {
+		t.Fatalf("downloaded %d bytes, want %d", len(got), len(pngData))
+	}
+	if _, err := FetchTicketImage(ctx, srv.Client(), srv.URL, "tok", "https://elsewhere.example/a.png"); err == nil {
+		t.Fatal("another host's image address was accepted")
+	}
+	if _, err := UploadTicketImage(ctx, srv.Client(), srv.URL, "tok", "a.txt", []byte("not an image")); err == nil {
+		t.Fatal("non-image was accepted")
+	}
+}
+
+func TestTicketWritesWithImages(t *testing.T) {
+	var reqs []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		var m map[string]any
+		_ = json.Unmarshal(b, &m)
+		reqs = append(reqs, m)
+		io.WriteString(w, `{"status":"success","data":true}`)
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	c := srv.Client()
+	refs := []string{"/storage/tickets/a.png", "/storage/tickets/b.png"}
+	if err := CreateTicket(ctx, c, srv.URL, "tok", "只有图", 0, "", refs...); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReplyTicket(ctx, c, srv.URL, "tok", 7, "", refs...); err != nil {
+		t.Fatal(err)
+	}
+	if len(reqs) != 2 {
+		t.Fatalf("requests = %+v", reqs)
+	}
+	for i := range reqs {
+		images, ok := reqs[i]["images"].([]any)
+		if !ok || len(images) != 2 || images[0] != refs[0] || images[1] != refs[1] {
+			t.Errorf("request %d images = %#v", i, reqs[i]["images"])
+		}
+	}
+	tooMany := make([]string, TicketImageLimit+1)
+	for i := range tooMany {
+		tooMany[i] = "/storage/tickets/x.png"
+	}
+	if err := CreateTicket(ctx, c, srv.URL, "tok", "太多", 0, "", tooMany...); err == nil {
+		t.Fatal("more than five images were accepted")
 	}
 }
 
