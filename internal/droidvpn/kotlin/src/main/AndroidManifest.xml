@@ -8,6 +8,12 @@
     <!-- 后台保活 asks to be left out of battery optimization. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <application>
+        <!-- The app lists launcher apps only through <queries> below; it never
+             calls getInstalledPackages/Applications. Tell Xiaomi not to add
+             the separate "获取应用列表" permission and prompt for it. -->
+        <meta-data
+            android:name="do_not_need_get_installed_apps"
+            android:value="true"/>
         <activity
             android:name="com.github.oboo.moho.internal.droidvpn.PrepareActivity"
             android:exported="false"
