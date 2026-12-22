@@ -330,12 +330,6 @@ func (a *App) trayMenu(s Snapshot) *mygo.Menu {
 		mygo.Separator(),
 	)
 
-	items = append(items, &mygo.MenuItem{
-		Label:    i18n.T("提供商", "Provider"),
-		Submenu:  a.providerMenu(s.Providers),
-		Disabled: len(s.Providers) == 0,
-	})
-
 	// One node list, the default exit's, as the panel has; the window has the routes.
 	for _, r := range s.Routes {
 		if r.ID != "default" || r.Direct {
@@ -371,21 +365,6 @@ func (a *App) trayMenu(s Snapshot) *mygo.Menu {
 		&mygo.MenuItem{Role: mygo.RoleQuit, Label: i18n.T("退出 大水牛Pro", "Quit 大水牛Pro")},
 	)
 	return mygo.NewMenu(items)
-}
-
-func (a *App) providerMenu(providers []ProviderView) []*mygo.MenuItem {
-	items := make([]*mygo.MenuItem, 0, len(providers))
-	for _, p := range providers {
-		id := p.ID
-		items = append(items, &mygo.MenuItem{
-			Label: p.Name, Type: mygo.MenuItemCheckbox, Checked: p.Enabled,
-			Click: func(it *mygo.MenuItem, _ *mygo.Window) {
-				on := it.Checked
-				go func() { a.logErr(a.setProviderEnabled(id, on)) }()
-			},
-		})
-	}
-	return items
 }
 
 // routeMenu lists automatic and the fastest nodes; the window has the rest.

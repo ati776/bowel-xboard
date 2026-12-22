@@ -333,20 +333,12 @@ func TestTrayMenuControls(t *testing.T) {
 	if tun.Type != mygo.MenuItemCheckbox || tun.Checked {
 		t.Errorf("TUN = %+v, want unchecked checkbox", tun)
 	}
-	prov := find(m1.Items(), i18n.T("提供商", "Provider"))
-	if prov.Disabled {
-		t.Error("provider menu unexpectedly disabled")
+	// The provider submenu is gone: providers are chosen in the app only.
+	for _, it := range m1.Items() {
+		if it.Label == i18n.T("提供商", "Provider") || it.Label == "Provider" {
+			t.Errorf("provider menu should not be in the tray: %+v", it)
+		}
 	}
-	if len(prov.Submenu) != 2 {
-		t.Fatalf("provider submenu has %d items, want 2", len(prov.Submenu))
-	}
-	if prov.Submenu[0].Type != mygo.MenuItemCheckbox || prov.Submenu[0].Label != "Sub A" || !prov.Submenu[0].Checked {
-		t.Errorf("submenu[0] = %+v", prov.Submenu[0])
-	}
-	if prov.Submenu[1].Type != mygo.MenuItemCheckbox || prov.Submenu[1].Label != "Sub B" || prov.Submenu[1].Checked {
-		t.Errorf("submenu[1] = %+v", prov.Submenu[1])
-	}
-
 	// Case 2: Paused (Takeover.On false even though entries are wanted), and no providers.
 	m2 := a.trayMenu(Snapshot{
 		Takeover: Takeover{
@@ -364,25 +356,9 @@ func TestTrayMenuControls(t *testing.T) {
 	if find(m2.Items(), "TUN").Checked {
 		t.Error("TUN should appear unchecked while takeover is off")
 	}
-	provEmpty := find(m2.Items(), i18n.T("提供商", "Provider"))
-	if !provEmpty.Disabled || len(provEmpty.Submenu) != 0 {
-		t.Errorf("empty provider menu = %+v, want disabled and empty", provEmpty)
-	}
-
-	// Case 3: Multiple providers enabled both show checked without turning either off.
-	m3 := a.trayMenu(Snapshot{
-		Providers: []ProviderView{
-			{ID: "p1", Name: "Sub A", Enabled: true},
-			{ID: "p2", Name: "Sub B", Enabled: true},
-		},
-	})
-	provMulti := find(m3.Items(), i18n.T("提供商", "Provider"))
-	if provMulti.Disabled || len(provMulti.Submenu) != 2 {
-		t.Fatalf("multi-enabled provider menu = %+v", provMulti)
-	}
-	for i, it := range provMulti.Submenu {
-		if it.Type != mygo.MenuItemCheckbox || !it.Checked {
-			t.Errorf("submenu[%d] = %+v, want checked checkbox", i, it)
+	for _, it := range m2.Items() {
+		if it.Label == i18n.T("提供商", "Provider") || it.Label == "Provider" {
+			t.Errorf("empty tray should not offer a provider menu: %+v", it)
 		}
 	}
 }

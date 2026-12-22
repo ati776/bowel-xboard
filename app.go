@@ -70,22 +70,38 @@ type App struct {
 	tkLoaded     bool
 	tkErr        string
 	tkFetching   bool
-	providers    *provider.Store
-	ruleSets     *ruleset.Store
-	packs        *pack.Store // installed service packs (app_packs.go)
-	core         *core.Manager
-	mon          *monitor.Monitor
-	revive       *reviver // starts a core that quit by itself
-	auto         gwAuto   // the gateway handing out addresses
-	devs         devices  // the devices that use the gateway
-	loc          *locate.Locator
-	http         *http.Client
-	coreMu       sync.RWMutex                  // guards coreBin, which updating the core changes
-	coreBin      string                        // the core in use: bundled, or a downloaded newer one
-	tunBin       string                        // the copy TUN runs: setuid, or on Windows started elevated
-	coreUpd      coreUpdateState               // a newer mihomo core found, and any update under way
-	refusals     atomic.Pointer[core.Refusals] // the last config's, nil for an imported one (whyRefused)
-	tunStale     atomic.Bool                   // tunBin is another version than coreBin
+	// Purchase and site notices (app_purchase.go), guarded by buyMu/ntMu.
+	buyMu       sync.Mutex
+	buyOwner    string
+	buyPlans    []xboard.Plan
+	buyMethods  []xboard.PaymentMethod
+	buyOrders   []xboard.Order
+	buyLoaded   bool
+	buyErr      string
+	buyFetching bool
+	buyPaid     map[string]bool
+	ntMu        sync.Mutex
+	ntOwner     string
+	ntNotices   []xboard.Notice
+	ntLoaded    bool
+	ntErr       string
+	ntFetching  bool
+	providers   *provider.Store
+	ruleSets    *ruleset.Store
+	packs       *pack.Store // installed service packs (app_packs.go)
+	core        *core.Manager
+	mon         *monitor.Monitor
+	revive      *reviver // starts a core that quit by itself
+	auto        gwAuto   // the gateway handing out addresses
+	devs        devices  // the devices that use the gateway
+	loc         *locate.Locator
+	http        *http.Client
+	coreMu      sync.RWMutex                  // guards coreBin, which updating the core changes
+	coreBin     string                        // the core in use: bundled, or a downloaded newer one
+	tunBin      string                        // the copy TUN runs: setuid, or on Windows started elevated
+	coreUpd     coreUpdateState               // a newer mihomo core found, and any update under way
+	refusals    atomic.Pointer[core.Refusals] // the last config's, nil for an imported one (whyRefused)
+	tunStale    atomic.Bool                   // tunBin is another version than coreBin
 	// tunFault is why the core at tunBin did not start; while it is set
 	// the bundled core runs in its place, with TUN out of its config.
 	tunFault  atomic.Pointer[string]
@@ -507,6 +523,7 @@ func (a *App) start() {
 	go a.xboardSyncOnStart()
 	go a.accountLoop()
 	go a.ticketLoop()
+	go a.shopLoop()
 	go a.devLoop()
 	go a.refreshTools()
 	go a.probeSources()
@@ -3386,6 +3403,8 @@ func (a *App) snapshot() Snapshot {
 	ticketLoaded, ticketErr := a.ticketStatus()
 	tickets := a.ticketViews()
 	ticketUnread := a.ticketUnreadCount()
+	notices, noticesLoaded, noticesErr := a.noticeViews()
+	plans, methods, orders, purchaseLoaded, purchaseErr := a.purchaseViews()
 
 	on := a.takeoverOn(s)
 	// After the lock: a node's name is read through the interface's own rules,
@@ -3396,16 +3415,24 @@ func (a *App) snapshot() Snapshot {
 		Mode: s.Mode, Pending: pending, Version: mygo.App.Version(), RuleCount: a.ruleCount(s),
 		Account:  a.accountView(),
 		Settings: s, ConfigPath: a.core.ConfigPath(), OpenAtLogin: openAtLogin, LoginNeedsAdmin: loginAdmin, ClashLinks: a.clash.view(), RuleSets: a.ruleSetViews(s), Packs: a.packViews(s),
-		ControllerTCP: a.core.TCPAddr(),
-		CanUndoImport: a.canUndoImport(),
-		Core:          Core{State: string(cs.State), Version: cs.Version, Memory: a.mon.Now().Memory, Error: cs.Error},
-		Tickets:       tickets,
-		TicketUnread:  ticketUnread,
-		TicketLoaded:  ticketLoaded,
-		TicketErr:     ticketErr,
-		Routes:        []RouteView{},
-		Nodes:         []NodeView{},
-		Providers:     []ProviderView{},
+		ControllerTCP:  a.core.TCPAddr(),
+		CanUndoImport:  a.canUndoImport(),
+		Core:           Core{State: string(cs.State), Version: cs.Version, Memory: a.mon.Now().Memory, Error: cs.Error},
+		Tickets:        tickets,
+		TicketUnread:   ticketUnread,
+		TicketLoaded:   ticketLoaded,
+		TicketErr:      ticketErr,
+		Notices:        notices,
+		NoticesLoaded:  noticesLoaded,
+		NoticesErr:     noticesErr,
+		Plans:          plans,
+		PaymentMethods: methods,
+		Orders:         orders,
+		PurchaseLoaded: purchaseLoaded,
+		PurchaseErr:    purchaseErr,
+		Routes:         []RouteView{},
+		Nodes:          []NodeView{},
+		Providers:      []ProviderView{},
 	}
 
 	// Takeover, as it really is.

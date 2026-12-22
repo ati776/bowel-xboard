@@ -119,6 +119,7 @@ func (a *App) ticketsAccountSettled(acct xboard.Account) {
 		a.tkErr = ""
 	}
 	a.tkMu.Unlock()
+	a.purchaseAccountSettled(acct)
 	if changed {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

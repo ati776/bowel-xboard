@@ -160,6 +160,7 @@ type phoneTabDef struct {
 var phoneTabs = []phoneTabDef{
 	{"home", "主控", "Control", tabRoute},
 	{"activity", "活动", "Activity", tabActivity},
+	{"purchase", "购买", "Shop", tabPurchase},
 	{"tickets", "工单", "Tickets", tabTicket},
 	{"settings", "设置", "Settings", gear},
 }
@@ -174,6 +175,7 @@ var (
 	tabActivity = icon(`<path d="M7 20V4"/><path d="M3 8l4-4 4 4"/><path d="M17 4v16"/><path d="M13 16l4 4 4-4"/>`)
 	tabLayers   = icon(`<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>`)
 	tabTicket   = icon(`<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>`)
+	tabPurchase = icon(`<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>`)
 )
 
 // phoneView is the window at a phone's width: the tabs, and the pages
@@ -281,6 +283,7 @@ func (u *UI) phoneTabsPage(p *pal) {
 			}
 			tab("home", func() { u.homePhone(p) })
 			tab("activity", func() { u.activityPage(p) })
+			tab("purchase", func() { u.purchasePage(p) })
 			tab("tickets", func() { u.ticketsPage(p) })
 			// Providers remain reachable from links; the tab is 工单.
 			tab("providers", func() { u.providersPage(p) })

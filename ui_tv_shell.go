@@ -118,6 +118,7 @@ type tvPageDef struct{ id, zh, en string }
 var tvPages = []tvPageDef{
 	{"home", "主页", "Home"},
 	{"activity", "活动", "Activity"},
+	{"purchase", "购买", "Shop"},
 	{"tickets", "工单", "Tickets"},
 	{"settings", "设置", "Settings"},
 }
@@ -159,6 +160,8 @@ func (u *UI) tvView(p *pal) {
 					switch page {
 					case "activity":
 						u.tvActivity(p)
+					case "purchase":
+						u.purchasePage(p)
 					case "tickets":
 						u.ticketsPage(p)
 					case "settings":
@@ -1158,6 +1161,8 @@ func (u *UI) tvFull(p *pal, page string) {
 		switch page {
 		case "activity":
 			u.activityPage(p)
+		case "purchase":
+			u.purchasePage(p)
 		case "tickets":
 			u.ticketsPage(p)
 		case "settings":

@@ -77,7 +77,7 @@ type UI struct {
 	tickLast Tick
 	tickSame int
 
-	page  *ui.Signal[string] // home, activity, tickets, providers, routes
+	page  *ui.Signal[string] // home, activity, purchase, tickets, providers, routes
 	shell string             // last shell drawn in window: main, rail, phone, tv, setup
 	// drop is a backup dropped on the window, waiting for its password.
 	drop dropState
@@ -100,8 +100,9 @@ type UI struct {
 	act    activityUI
 	prov   providersUI
 	setup  setupUI
-	xb     xboardUI  // the Xboard account form and dialog (ui_xboard.go)
-	tk     ticketsUI // the 工单 tab (ui_tickets.go)
+	xb     xboardUI   // the Xboard account form and dialog (ui_xboard.go)
+	tk     ticketsUI  // the 工单 tab (ui_tickets.go)
+	pu     purchaseUI // the 购买 tab and site notices (ui_purchase.go)
 	set    settingsUI
 	clog   changelogUI
 	panel  panelUI
@@ -143,6 +144,7 @@ func newUI(a *App) *UI {
 		prov:        newProvidersUI(),
 		xb:          newXboardUI(a),
 		tk:          newTicketsUI(),
+		pu:          newPurchaseUI(),
 	}
 	u.routes = newRoutesUI(u)
 	return u
@@ -915,7 +917,7 @@ func (u *UI) tabletBack() {
 func (u *UI) onPage(pg string) bool {
 	cur := u.page.Get()
 	if pg == "home" {
-		return cur != "activity" && cur != "tickets" && cur != "providers" && cur != "routes" && cur != "settings"
+		return cur != "activity" && cur != "purchase" && cur != "tickets" && cur != "providers" && cur != "routes" && cur != "settings"
 	}
 	return cur == pg
 }
@@ -961,6 +963,7 @@ func (u *UI) mainPages(p *pal, rail bool) {
 			}
 			tab("home", func() { u.homePage(p) })
 			tab("activity", func() { u.activityPage(p) })
+			tab("purchase", func() { u.purchasePage(p) })
 			tab("tickets", func() { u.ticketsPage(p) })
 			// Providers keep their page for links and fixes; the tab itself is 工单.
 			tab("providers", func() { u.providersPage(p) })
@@ -1202,14 +1205,8 @@ func (u *UI) openSite(action string) bool {
 // projectURL is bowel's repository: its source, issues and releases.
 const projectURL = "https://github.com/21stware/bowel"
 
-// docsURL is the user guide at bowel.dev: the Chinese one for either
-// Chinese, the English one otherwise.
-func docsURL() string {
-	if strings.HasPrefix(i18n.Lang(), "zh") {
-		return "https://bowel.dev/docs/"
-	}
-	return "https://bowel.dev/en/docs/"
-}
+// siteURL is 大水牛Pro's official website.
+const siteURL = "https://157111.xyz/"
 
 // openWeb is openURL, which tests swap out so as not to open a browser.
 var openWeb = openURL

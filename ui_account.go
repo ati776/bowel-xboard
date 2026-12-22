@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -31,9 +30,9 @@ func (u *UI) accountLook() accountLook {
 	return accountLook{ok: true, v: *a}
 }
 
-// accountCard shows the signed-in account's card in the home page. phone
-// lays it out in the phone home's scrolling room, desktop across the top
-// of the board.
+// accountCard shows the signed-in account's card in the home page, and
+// the site notice dialog opened from it. phone lays it out in the phone
+// home's scrolling room, desktop across the top of the board.
 func (u *UI) accountCard(p *pal, phone bool) {
 	ui.Show(func() bool { return u.accountLook().ok }, func() {
 		if phone {
@@ -42,20 +41,9 @@ func (u *UI) accountCard(p *pal, phone bool) {
 			u.accountCardDesktop(p)
 		}
 	})
-}
-
-// accountInitial is the avatar's letter: the first character of the name,
-// or of the email local part when there is no name.
-func accountInitial(v AccountView) string {
-	name := strings.TrimSpace(v.Username)
-	if name == "" {
-		name = strings.TrimSpace(v.Email)
-	}
-	if name == "" {
-		return "U"
-	}
-	r, _ := utf8.DecodeRuneInString(name)
-	return strings.ToUpper(string(r))
+	ui.Show(func() bool { return u.accountLook().ok && u.pu.noticeOpen.Get() }, func() {
+		u.noticeDialog(p)
+	})
 }
 
 func accountNameText(v AccountView) string {
@@ -163,23 +151,22 @@ func accountDivider(p *pal, phone bool) ui.Element {
 	return ui.Box().Style(style.Width(1), style.Height(30), style.Background(p.hair), style.NoShrink(true))
 }
 
-// accountCardDesktop is the card across the top of the home board.
+// accountCardDesktop is the card across the top of the home board: the
+// account and its actions, compact traffic, reset and expiry columns, and
+// the site notice at the far right.
 func (u *UI) accountCardDesktop(p *pal) {
 	ui.Box().Key("account-strip").Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(space2, paneX), style.Background(p.paper)).Children(func() {
-		ui.Row().Key("account-card").Style(style.Width(style.Fill), style.Padding(space2, space4), style.Gap(space4), style.Align(style.Center),
+		ui.Row().Key("account-card").Style(style.Width(style.Fill), style.Padding(space2, space3), style.Gap(space3), style.Align(style.Center),
 			style.Background(p.card), style.Radius(p.r(radiusCard)), style.BorderWidth(1), style.BorderColor(p.hair)).Children(func() {
-			ui.Box().Style(style.Width(38), style.Height(38), style.NoShrink(true), style.Radius(p.r(radiusPill)), style.Background(p.accent), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				ui.Text(func() string { return accountInitial(u.accountLook().v) }).Style(style.FontSize(textSection), style.FontWeight(700), style.TextColor(p.onAccent), style.NoWrap(true))
-			})
 			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
-				ui.Text(func() string { return accountNameText(u.accountLook().v) }).Style(style.FontSize(textSection), style.FontWeight(600), style.TextColor(p.ink), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Text(func() string { return accountNameText(u.accountLook().v) }).Style(style.FontSize(textRow), style.FontWeight(600), style.TextColor(p.ink), style.SingleLine(true), style.Ellipsis("…"))
 				ui.Text(func() string { return accountEmailText(u.accountLook().v) }).Style(style.FontSize(textMeta), style.TextColor(p.mute), style.SingleLine(true), style.Ellipsis("…"))
 				u.accountActions(p, false)
 			})
 			accountDivider(p, false)
-			ui.Column().Style(style.Width(220), style.NoShrink(true), style.Gap(2)).Children(func() {
+			ui.Column().Style(style.Width(148), style.NoShrink(true), style.Gap(2)).Children(func() {
 				ui.Text(i18n.T("已用 / 总流量", "Used / total")).Style(style.FontSize(textLabel), style.TextColor(p.mute), style.LetterSpacing(trackLabel), style.NoWrap(true))
-				ui.Text(func() string { return accountTrafficText(u.accountLook().v) }).Style(style.FontSize(textRow), style.FontWeight(600), style.TextColor(p.ink), style.FontFeatures("tnum"), style.SingleLine(true))
+				ui.Text(func() string { return accountTrafficText(u.accountLook().v) }).Style(style.FontSize(textBody), style.FontWeight(600), style.TextColor(p.ink), style.FontFeatures("tnum"), style.SingleLine(true))
 				ui.Show(func() bool {
 					v := u.accountLook().v
 					return v.Loaded && v.Total > 0
@@ -191,39 +178,39 @@ func (u *UI) accountCardDesktop(p *pal) {
 				})
 			})
 			accountDivider(p, false)
-			ui.Column().Style(style.Width(118), style.NoShrink(true), style.Gap(2)).Children(func() {
+			ui.Column().Style(style.Width(86), style.NoShrink(true), style.Gap(2)).Children(func() {
 				ui.Text(i18n.T("流量重置", "Traffic reset")).Style(style.FontSize(textLabel), style.TextColor(p.mute), style.LetterSpacing(trackLabel), style.NoWrap(true))
-				ui.Text(func() string { return accountResetText(u.accountLook().v, time.Now()) }).Style(style.FontSize(textRow), style.FontWeight(600), style.TextColor(p.ink), style.SingleLine(true))
+				ui.Text(func() string { return accountResetText(u.accountLook().v, time.Now()) }).Style(style.FontSize(textBody), style.FontWeight(600), style.TextColor(p.ink), style.SingleLine(true))
 			})
 			accountDivider(p, false)
-			ui.Column().Style(style.Width(124), style.NoShrink(true), style.Gap(2)).Children(func() {
+			ui.Column().Style(style.Width(104), style.NoShrink(true), style.Gap(2)).Children(func() {
 				ui.Text(i18n.T("订阅到期", "Subscription ends")).Style(style.FontSize(textLabel), style.TextColor(p.mute), style.LetterSpacing(trackLabel), style.NoWrap(true))
-				ui.Text(func() string { return accountExpiryText(u.accountLook().v) }).Style(style.FontSize(textRow), style.FontWeight(600), style.SingleLine(true), style.TextColor(func() style.Color {
+				ui.Text(func() string { return accountExpiryText(u.accountLook().v) }).Style(style.FontSize(textBody), style.FontWeight(600), style.SingleLine(true), style.TextColor(func() style.Color {
 					return accountExpiryColor(p, u.accountLook().v, time.Now())
 				}))
+			})
+			accountDivider(p, false)
+			ui.Column().Style(style.Width(208), style.NoShrink(true), style.MinWidth(0), style.Gap(2)).Children(func() {
+				u.noticeSection(p, false)
 			})
 		})
 	})
 }
 
 // accountCardPhone is the card in the phone home's scroll: identity and
-// expiry above, traffic and reset below.
+// expiry on the first line, traffic and reset below, then actions and the
+// site notice.
 func (u *UI) accountCardPhone(p *pal) {
 	ui.Box().Key("account-strip-phone").Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(space2, space3), style.Background(p.paper)).Children(func() {
 		ui.Column().Key("account-card").Style(style.Width(style.Fill), style.Padding(space3), style.Gap(space3),
 			style.Background(p.card), style.Radius(p.r(radiusCard)), style.BorderWidth(1), style.BorderColor(p.hair)).Children(func() {
-			ui.Row().Style(style.Gap(space3), style.Align(style.Center)).Children(func() {
-				ui.Box().Style(style.Width(34), style.Height(34), style.NoShrink(true), style.Radius(p.r(radiusPill)), style.Background(p.accent), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-					ui.Text(func() string { return accountInitial(u.accountLook().v) }).Style(style.FontSize(phoneTextHead), style.FontWeight(700), style.TextColor(p.onAccent), style.NoWrap(true))
-				})
-				ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
-					ui.Text(func() string { return accountNameText(u.accountLook().v) }).Style(style.FontSize(phoneTextRow), style.FontWeight(600), style.TextColor(p.ink), style.SingleLine(true), style.Ellipsis("…"))
-					ui.Text(func() string {
-						return fmt.Sprintf(i18n.T("到期 %s", "Expires %s"), accountExpiryText(u.accountLook().v))
-					}).Style(style.FontSize(phoneTextMeta), style.SingleLine(true), style.TextColor(func() style.Color {
-						return accountExpiryColor(p, u.accountLook().v, time.Now())
-					}))
-				})
+			ui.Row().Style(style.Gap(space2), style.Align(style.Center)).Children(func() {
+				ui.Text(func() string { return accountNameText(u.accountLook().v) }).Style(style.FontSize(phoneTextRow), style.FontWeight(600), style.TextColor(p.ink), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Text(func() string {
+					return fmt.Sprintf(i18n.T("到期 %s", "Expires %s"), accountExpiryText(u.accountLook().v))
+				}).Style(style.FontSize(phoneTextMeta), style.FontWeight(600), style.NoShrink(true), style.TextColor(func() style.Color {
+					return accountExpiryColor(p, u.accountLook().v, time.Now())
+				}))
 			})
 			accountDivider(p, true)
 			ui.Row().Style(style.Gap(space3), style.Align(style.Start)).Children(func() {
@@ -240,12 +227,14 @@ func (u *UI) accountCardPhone(p *pal) {
 						})
 					})
 				})
-				ui.Column().Style(style.Width(92), style.NoShrink(true), style.Gap(2)).Children(func() {
+				ui.Column().Style(style.Width(86), style.NoShrink(true), style.Gap(2)).Children(func() {
 					ui.Text(i18n.T("流量重置", "Traffic reset")).Style(style.FontSize(phoneTextLabel), style.TextColor(p.mute), style.LetterSpacing(trackLabel), style.NoWrap(true))
 					ui.Text(func() string { return accountResetText(u.accountLook().v, time.Now()) }).Style(style.FontSize(phoneTextNote), style.FontWeight(600), style.TextColor(p.ink), style.SingleLine(true))
 				})
 			})
 			u.accountActions(p, true)
+			accountDivider(p, true)
+			u.noticeSection(p, true)
 		})
 	})
 }

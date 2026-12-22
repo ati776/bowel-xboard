@@ -19,6 +19,7 @@ import (
 var pages = []struct{ id, zh, en string }{
 	{"home", "总控", "Control"},
 	{"activity", "活动", "Activity"},
+	{"purchase", "购买", "Shop"},
 	{"tickets", "工单", "Tickets"},
 	{"routes", "路由组", "Routes"},
 }

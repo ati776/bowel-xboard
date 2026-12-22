@@ -39,6 +39,54 @@ type AccountView struct {
 	ExpiredAt   int64  `json:"expiredAt,omitempty"`
 }
 
+// NoticeView is one site announcement from the Xboard panel.
+type NoticeView struct {
+	ID        int    `json:"id"`
+	Title     string `json:"title"`
+	Content   string `json:"content"`
+	CreatedAt int64  `json:"createdAt,omitempty"`
+}
+
+// PlanPeriodView is one period a subscription plan sells, in cents.
+type PlanPeriodView struct {
+	Period     string `json:"period"`
+	Label      string `json:"label"`
+	PriceCents int    `json:"priceCents"`
+}
+
+// PlanView is one Xboard subscription plan for the 购买 tab.
+type PlanView struct {
+	ID             int              `json:"id"`
+	Name           string           `json:"name"`
+	Tags           []string         `json:"tags,omitempty"`
+	Content        string           `json:"content,omitempty"`
+	TransferEnable int64            `json:"transferEnable"` // GB
+	DeviceLimit    int              `json:"deviceLimit,omitempty"`
+	SpeedLimit     int              `json:"speedLimit,omitempty"`
+	Periods        []PlanPeriodView `json:"periods"`
+}
+
+// PaymentMethodView is one enabled payment method.
+type PaymentMethodView struct {
+	ID         int     `json:"id"`
+	Name       string  `json:"name"`
+	Payment    string  `json:"payment,omitempty"`
+	Icon       string  `json:"icon,omitempty"`
+	FeeFixed   float64 `json:"feeFixed,omitempty"`
+	FeePercent float64 `json:"feePercent,omitempty"`
+}
+
+// OrderView is one Xboard order, newest first as the panel lists them.
+type OrderView struct {
+	TradeNo     string `json:"tradeNo"`
+	PlanName    string `json:"planName,omitempty"`
+	Period      string `json:"period"`
+	PeriodLabel string `json:"periodLabel"`
+	AmountCents int    `json:"amountCents"`
+	Status      int    `json:"status"`
+	CreatedAt   int64  `json:"createdAt,omitempty"`
+}
+
 // Snapshot is everything the page shows.
 // RuleSetView is what is known of a rule set.
 type RuleSetView struct {
@@ -123,6 +171,16 @@ type Snapshot struct {
 	// TicketLoaded is whether a ticket list has arrived.
 	TicketLoaded bool   `json:"ticketLoaded,omitempty"`
 	TicketErr    string `json:"ticketErr,omitempty"`
+	// Notices are the panel's site announcements for the home card.
+	Notices       []NoticeView `json:"notices,omitempty"`
+	NoticesLoaded bool         `json:"noticesLoaded,omitempty"`
+	NoticesErr    string       `json:"noticesErr,omitempty"`
+	// Plans, PaymentMethods and Orders are the Xboard shop for the 购买 tab.
+	Plans          []PlanView          `json:"plans,omitempty"`
+	PaymentMethods []PaymentMethodView `json:"paymentMethods,omitempty"`
+	Orders         []OrderView         `json:"orders,omitempty"`
+	PurchaseLoaded bool                `json:"purchaseLoaded,omitempty"`
+	PurchaseErr    string              `json:"purchaseErr,omitempty"`
 }
 
 // UpdateInfo is about updating, whether or not there is a new version.

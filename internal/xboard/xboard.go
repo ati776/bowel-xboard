@@ -253,8 +253,10 @@ func SignIn(ctx context.Context, client *http.Client, panel, email, password str
 }
 
 type envelope struct {
-	Status  string          `json:"status,omitempty"`
-	Data    json.RawMessage `json:"data"`
+	Status string          `json:"status,omitempty"`
+	Data   json.RawMessage `json:"data"`
+	// Type is checkout's top-level payment instruction type (-1, 0 or 1).
+	Type    *int            `json:"type,omitempty"`
 	Token   string          `json:"token"`
 	Message string          `json:"message"`
 	Msg     string          `json:"msg"`

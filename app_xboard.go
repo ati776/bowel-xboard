@@ -298,6 +298,8 @@ func (a *App) xboardLogout() error {
 		return err
 	}
 	a.ticketsClear()
+	a.purchaseClear()
+	a.noticeClear()
 	a.setXboardErr(nil)
 	a.emit()
 	return nil

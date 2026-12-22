@@ -1939,9 +1939,8 @@ func (u *UI) aboutSection(p *pal, _ settings.Settings) {
 				ui.DynamicOn(func() string { return fmt.Sprint(u.aboutRows()) }, func(string) { kv(p, ui.Untrack(u.aboutRows)) })
 			})
 		}
-		optRow(p, i18n.T("项目主页", "Project"), i18n.T("源码、问题反馈和新版本在 GitHub 上，使用说明在 bowel.dev", "Source, issues and releases are on GitHub; the user guide is at bowel.dev"), func() {
-			btn(p, "GitHub").Key("github").OnClick(func() { u.browse(projectURL) })
-			btn(p, i18n.T("使用指南", "User guide")).Key("guide").OnClick(func() { u.browse(docsURL()) })
+		optRow(p, productName, i18n.T("访问官网获取最新版本与使用说明", "Visit the official website for releases and guides"), func() {
+			btn(p, i18n.T("官网", "Website")).Key("website").OnClick(func() { u.browse(siteURL) })
 		})
 		u.updateRow(p)
 		optRow(p, i18n.T("运行配置", "Running config"), i18n.T("大水牛Pro 生成、mihomo 正在用的配置文件", "The config file 大水牛Pro writes and mihomo runs on"), func() {
