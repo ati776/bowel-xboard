@@ -8,6 +8,9 @@
 
 ## [Unreleased]
 
+### 内核
+- 内置 mihomo 内核升级到 v1.19.35，Windows、macOS 和 Android 同步更新
+
 ### 修复
 - Windows：开着「开发者网络 › 局域网地址」时，`234.example.com` 这类以 224 到 239 开头的域名不再绕过系统代理直连（#693）
 
