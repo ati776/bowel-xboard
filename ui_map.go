@@ -1407,6 +1407,12 @@ func (u *UI) mapCell(p *pal, v string, box ui.Rect) {
 		})
 	}
 	if strip {
+		// 主控's top left on a phone: the version badge sits in the first
+		// corner, above the map and clear of the speed's pick.
+		if u.appVersion() != "" {
+			b := u.versionBadge(p)
+			b.Style(style.Position(style.Absolute), style.Left(10), style.Top(8), style.ZIndex(1)).IgnoreInput(true)
+		}
 		// The speed keeps to a corner clear of you, the exits, and the
 		// names of you and the exit in use, where they are likely to go:
 		// where they head for, made again as that changes.
@@ -1417,7 +1423,7 @@ func (u *UI) mapCell(p *pal, v string, box ui.Rect) {
 			if m.you != nil {
 				yx, yy = pr.at(m.you.Lat, unwrap(m.you.Lon, m.around))
 			}
-			avoid := []ui.Rect{near(yx, yy, 10), {X: yx*box.W + 6, Y: yy*box.H - 24, W: 30, H: 22}}
+			avoid := []ui.Rect{near(yx, yy, 10), {X: yx*box.W + 6, Y: yy*box.H - 24, W: 30, H: 22}, {X: 10, Y: 8, W: 54, H: 24}}
 			for _, a := range arcs.Get() {
 				tx, ty := float32(.64), float32(.8)
 				if a.place != nil {

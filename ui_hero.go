@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -350,6 +351,9 @@ func (u *UI) heroHead(p *pal, expanded bool, room float32) {
 	// the board's view as it folds (the group's menu goes to its share).
 	if !expanded {
 		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+			if u.appVersion() != "" {
+				u.versionBadge(p)
+			}
 			u.heroLogo(p, 15)
 			u.heroState(p)
 		})
@@ -743,6 +747,55 @@ func (u *UI) heroHint(p *pal, quiet bool) {
 	})
 }
 
+// appVersion is the running app's version, as the snapshot says it, or
+// the version the binary carries before the first snapshot.
+func (u *UI) appVersion() string {
+	if v := strings.TrimSpace(u.snap.Peek().Version); v != "" {
+		return v
+	}
+	return strings.TrimSpace(mygo.App.Version())
+}
+
+// versionBadgeText is the version as the badge says it: "v3.0.0" is
+// "v3.0", release versions lose trailing zero parts, and a pre-release
+// keeps its suffix.
+func versionBadgeText(v string) string {
+	v = strings.TrimSpace(v)
+	v = strings.TrimPrefix(v, "v")
+	if v == "" {
+		return ""
+	}
+	suffix := ""
+	if i := strings.IndexAny(v, "-+"); i >= 0 {
+		v, suffix = v[:i], v[i:]
+	}
+	parts := strings.Split(v, ".")
+	for len(parts) > 2 && parts[len(parts)-1] == "0" {
+		parts = parts[:len(parts)-1]
+	}
+	v = strings.Join(parts, ".")
+	if v == "" {
+		return ""
+	}
+	return "v" + v + suffix
+}
+
+// versionBadge is the small accent badge at 主控's top left: "v3.0" as
+// a solid block of the accent, with the full version on hover.
+func (u *UI) versionBadge(p *pal) ui.Element {
+	full := u.appVersion()
+	label := versionBadgeText(full)
+	b := ui.Box().Key("app-version").Style(style.Padding(1, 7), style.Radius(p.r(radiusTag)), style.Background(p.accent), style.NoShrink(true))
+	if label == "" {
+		return b
+	}
+	b.Tooltip(productName + " " + full)
+	b.Children(func() {
+		ui.Text(label).Style(style.FontSize(textLabel), style.FontWeight(600), style.TextColor(p.onAccent), style.NoWrap(true))
+	})
+	return b
+}
+
 // heroNormal is the hero's normal view, in a cell of box's size: made
 // again as that changes (cellView).
 func (u *UI) heroNormal(p *pal, box ui.Rect) {
@@ -762,6 +815,9 @@ func (u *UI) heroNormal(p *pal, box ui.Rect) {
 	}()
 	pad(18).Style(style.Height(box.H), style.NoShrink(true)).Children(func() {
 		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+			if u.appVersion() != "" {
+				u.versionBadge(p)
+			}
 			u.heroLogo(p, 15)
 			u.heroState(p)
 			ui.Spacer()

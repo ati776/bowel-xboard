@@ -40,7 +40,8 @@ func fixture() Snapshot {
 		node("Relay-7 专线", "d", "VLESS", 212, nil, "unknown"),
 	}
 	return Snapshot{
-		State: StateOK, Core: Core{State: "running", Version: "v1.19.33"}, Mode: "rule", RuleCount: 79,
+		Version: "3.0.0",
+		State:   StateOK, Core: Core{State: "running", Version: "v1.19.33"}, Mode: "rule", RuleCount: 79,
 		Takeover: Takeover{On: true, Port: 7899, System: Entry{Wanted: true, Status: "on"}, Tun: Entry{Status: "install"},
 			Bypass: []string{"localhost", "127.0.0.1", "*.local", "192.168.0.0/16"}},
 		Routes: []RouteView{

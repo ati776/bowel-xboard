@@ -636,6 +636,9 @@ func (u *UI) exitHead(p *pal) {
 		opens      bool
 	}
 	ui.Row().Key("exit-head").Style(s.Gap(8), s.Align(s.Center), s.MinWidth(0), s.MinHeight(18), s.NoShrink(true)).Children(func() {
+		if u.appVersion() != "" {
+			u.versionBadge(p)
+		}
 		ui.DynamicOn(func() look { return look{u.exitLabel(), u.focused(), u.exitOpens()} }, func(l look) {
 			if l.rid != "" {
 				swatch(p.routeColor(l.rid), 8).Style(s.NoShrink(true))
