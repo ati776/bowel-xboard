@@ -75,8 +75,8 @@ func platformSetup(a *App) {
 	osTun.install = func(string, string) error { return nil }
 	osTun.linkDNS = func(context.Context) (bool, bool) { return true, true }
 	osTun.firewall = func() bool { return false }
-	a.tunBin = a.coreBin
-	a.core.SetBin(a.coreBin)
+	a.tunBin = a.coreFile()
+	a.core.SetBin(a.coreFile())
 	// A reload can't change the core's TUN (core.TunKey), nor take it up or
 	// down: such a config starts a new core, decided under Apply's lock.
 	a.core.Renew = func(cfg []byte) bool { return renewVPNCore(coreTun.Load(), cfg) }

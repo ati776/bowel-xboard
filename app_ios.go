@@ -103,8 +103,8 @@ func platformSetup(a *App) {
 	osTun.install = func(string, string) error { return nil }
 	osTun.linkDNS = func(context.Context) (bool, bool) { return true, true }
 	osTun.firewall = func() bool { return false }
-	a.tunBin = a.coreBin
-	a.core.SetBin(a.coreBin)
+	a.tunBin = a.coreFile()
+	a.core.SetBin(a.coreFile())
 	// No core in the app to run `mihomo -t`: the tunnel's core refuses what
 	// it can't load, as it starts or reloads.
 	a.core.Tester = func(string) error { return nil }

@@ -137,7 +137,7 @@ func (a *App) prepareGateway() error {
 	}
 	var pre []tun.Step
 	if needTun {
-		st, err := osTun.step(a.coreBin, a.tunBin)
+		st, err := osTun.step(a.coreFile(), a.tunBin)
 		if err != nil {
 			return err
 		}

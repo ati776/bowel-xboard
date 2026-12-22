@@ -1074,6 +1074,9 @@ func (u *UI) stateItems() []stateItem {
 		}
 		out = append(out, stateItem{key: "update", level: lv, short: l.short, text: l.text, detail: l.detail, up: l})
 	}
+	if l := u.coreUpdateLine(); l != nil {
+		out = append(out, stateItem{key: "core-update", level: "info", short: l.short, text: l.text, detail: l.detail, up: l})
+	}
 	return out
 }
 

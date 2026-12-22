@@ -86,6 +86,10 @@ type heroNow struct {
 	hijacked, sysErr bool
 	sysDetail        string
 	lock             bool // the exit lock holds connections back
+	// A newer mihomo core, and how far updating it is.
+	coreNew      string
+	coreUpdating bool
+	corePercent  int
 	// The exit, when ok.
 	flag, place, src, net, typ, provider string
 	delay                                int
@@ -101,6 +105,9 @@ func (u *UI) heroNow(p *pal, phone bool) heroNow {
 	n := heroNow{rid: rid, phone: phone, name: r.Name, switching: u.pending("node:" + rid), on: t.On, mode: s.Mode, nodes: len(s.Nodes) > 0, ruleCount: s.RuleCount,
 		direct: r.Direct, auto: r.Auto, locked: r.Locked, choosesExit: routes.ChoosesExit(rid), share: sharePct(r.Share), defShare: sharePct(def.Share), defDirect: def.Direct,
 		hijacked: t.On && t.System.Wanted && t.System.Status == "hijacked", sysErr: t.On && t.System.Wanted && t.System.Status == "error", sysDetail: t.System.Detail, lock: t.Lock != nil}
+	if cu := s.CoreUpdate; cu != nil {
+		n.coreNew, n.coreUpdating, n.corePercent = cu.Latest, cu.Updating, cu.Percent
+	}
 	var ex NodeView
 	n.headline, ex, n.ok, n.bad = u.heroHeadline(rid, phone)
 	n.byConfig = s.byConfig(rid)
@@ -707,6 +714,18 @@ func (u *UI) heroHint(p *pal, quiet bool) {
 			return
 		case n.lock:
 			u.lockWord(p)
+			return
+		case n.coreUpdating:
+			text := fmt.Sprintf(i18n.T("正在更新内核 %d%%…", "Updating the core %d%%…"), n.corePercent)
+			warn("core-update", text, p.accent, true, func() {})
+			return
+		case n.coreNew != "":
+			text := fmt.Sprintf(i18n.T("内核有新版本 %s · 更新内核 ›", "Core update %s · Update core ›"), n.coreNew)
+			warn("core-update", text, p.accent, false, func() {
+				if u.app != nil {
+					u.do(u.app.updateCore)
+				}
+			})
 			return
 		}
 		note := map[string]string{

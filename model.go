@@ -99,6 +99,8 @@ type Snapshot struct {
 	Update *UpdateView `json:"update,omitempty"`
 	// UpdateInfo is the rest of what the update's interface shows.
 	UpdateInfo UpdateInfo `json:"updateInfo"`
+	// CoreUpdate is a newer mihomo core, and how far updating it has got.
+	CoreUpdate *CoreUpdateView `json:"coreUpdate,omitempty"`
 }
 
 // UpdateInfo is about updating, whether or not there is a new version.
@@ -136,6 +138,15 @@ type UpdateView struct {
 	// Percent of the download; at 100 it is being put in place.
 	Percent int    `json:"percent,omitempty"`
 	Error   string `json:"error,omitempty"`
+}
+
+// CoreUpdateView is a newer mihomo core and how far updating it has got.
+type CoreUpdateView struct {
+	Current  string `json:"current,omitempty"`
+	Latest   string `json:"latest,omitempty"`
+	Updating bool   `json:"updating,omitempty"`
+	// Percent of the download.
+	Percent int `json:"percent,omitempty"`
 }
 
 // Issue is the news line: shown only when degraded or broken.

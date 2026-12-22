@@ -114,6 +114,27 @@ func (u *UI) updateLine() *updateLine {
 		}}, dismiss}}
 }
 
+// coreUpdateLine is a newer mihomo core as one line, for the same places
+// as the app update. Updating it replaces only the core.
+func (u *UI) coreUpdateLine() *updateLine {
+	cu := u.snap.Get().CoreUpdate
+	if cu == nil {
+		return nil
+	}
+	if cu.Updating {
+		text := fmt.Sprintf(i18n.T("正在更新内核 %d%%", "Updating core %d%%"), cu.Percent)
+		return &updateLine{dot: "accent", percent: cu.Percent, busy: true, text: text, short: text,
+			detail: i18n.T("只替换 mihomo 内核，不更新大水牛Pro。", "Only the mihomo core is replaced; 大水牛Pro stays as it is.")}
+	}
+	if cu.Latest == "" {
+		return nil
+	}
+	text := fmt.Sprintf(i18n.T("内核有新版本 %s", "Core update %s"), cu.Latest)
+	detail := fmt.Sprintf(i18n.T("当前内核 %s；只更新 mihomo 内核，不更新大水牛Pro。", "Current core %s; only the mihomo core is replaced, not 大水牛Pro."), cu.Current)
+	return &updateLine{dot: "accent", percent: -1, text: text, short: i18n.T("内核有更新", "Core update"), detail: detail,
+		actions: []updateAction{{"core-update", i18n.T("更新内核", "Update core"), detail, func() { u.do(u.app.updateCore) }}}}
+}
+
 // key is what the line shows: the same key, the same line.
 func (l *updateLine) key() string {
 	if l == nil {
@@ -156,27 +177,37 @@ func (l *updateLine) dotColor(p *pal) s.Color {
 // panelUpdate is the update in the menu bar panel, under the issue: made
 // anew as what it says changes.
 func (u *UI) panelUpdate(p *pal) {
-	ui.DynamicOn(func() string { return u.updateLine().key() }, func(string) {
-		l := ui.Untrack(u.updateLine)
-		if l == nil {
-			return
-		}
-		col := l.dotColor(p)
-		ui.Row().Key("update").Style(s.Margin(0, 10, 10, 10), s.Padding(8, 10), s.Radius(p.r(radiusBox)), s.Background(col.Alpha(.11)), s.Gap(10), s.Align(s.Center)).Children(func() {
-			ui.Box().Style(s.Width(3), s.Height(14), s.Radius(p.r(radiusMark)), s.Background(col))
-			updateText(p, l, func() ui.Element {
-				return ui.Text(l.text).Style(s.FontSize(textMeta), s.TextColor(p.ink))
-			}).Style(s.Grow(1), s.Basis(0))
-			if l.percent >= 0 {
-				updateBar(p, l.percent)
+	lines := []struct {
+		key  string
+		line func() *updateLine
+	}{
+		{"update", u.updateLine},
+		{"core-update", u.coreUpdateLine},
+	}
+	for _, it := range lines {
+		it := it
+		ui.DynamicOn(func() string { return it.line().key() }, func(string) {
+			l := ui.Untrack(it.line)
+			if l == nil {
+				return
 			}
-			for _, a := range l.actions {
-				ui.ButtonBase().Key(a.key).Label(a.label).OnClick(a.click).Children(func() {
-					ui.Text(a.label).Style(s.FontSize(textMeta), s.FontWeight(600), s.Underline(true), s.NoWrap(true), s.TextColor(p.ink))
-				})
-			}
+			col := l.dotColor(p)
+			ui.Row().Key(it.key).Style(s.Margin(0, 10, 10, 10), s.Padding(8, 10), s.Radius(p.r(radiusBox)), s.Background(col.Alpha(.11)), s.Gap(10), s.Align(s.Center)).Children(func() {
+				ui.Box().Style(s.Width(3), s.Height(14), s.Radius(p.r(radiusMark)), s.Background(col))
+				updateText(p, l, func() ui.Element {
+					return ui.Text(l.text).Style(s.FontSize(textMeta), s.TextColor(p.ink))
+				}).Style(s.Grow(1), s.Basis(0))
+				if l.percent >= 0 {
+					updateBar(p, l.percent)
+				}
+				for _, a := range l.actions {
+					ui.ButtonBase().Key(a.key).Label(a.label).OnClick(a.click).Children(func() {
+						ui.Text(a.label).Style(s.FontSize(textMeta), s.FontWeight(600), s.Underline(true), s.NoWrap(true), s.TextColor(p.ink))
+					})
+				}
+			})
 		})
-	})
+	}
 }
 
 // updateRow is 软件更新 on the 关于 page: where the user can look for a new

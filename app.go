@@ -70,8 +70,10 @@ type App struct {
 	devs      devices  // the devices that use the gateway
 	loc       *locate.Locator
 	http      *http.Client
-	coreBin   string                        // the bundled core
+	coreMu    sync.RWMutex                  // guards coreBin, which updating the core changes
+	coreBin   string                        // the core in use: bundled, or a downloaded newer one
 	tunBin    string                        // the copy TUN runs: setuid, or on Windows started elevated
+	coreUpd   coreUpdateState               // a newer mihomo core found, and any update under way
 	refusals  atomic.Pointer[core.Refusals] // the last config's, nil for an imported one (whyRefused)
 	tunStale  atomic.Bool                   // tunBin is another version than coreBin
 	// tunFault is why the core at tunBin did not start; while it is set
@@ -271,7 +273,7 @@ func newApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	bin := bundledCore()
+	bin := installedCoreAt(data, bundledCore())
 	tun.CoreDir = filepath.Join(data, "core") // where the core runs, below
 	tunBin := tun.Path(data, core.TunName(filepath.Base(bin)))
 	if tun.RootCore() {
@@ -282,13 +284,16 @@ func newApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	cm.Spawn = func(b string) (core.Process, error) { return spawnTun(b, bin) }
+	// The hooks read the core in use through the app, since updating the
+	// mihomo core changes it while the app runs.
+	var appRef *App
+	cm.Spawn = func(b string) (core.Process, error) { return spawnTun(b, appRef.coreFile()) }
 	if tun.AsksEachStart {
-		// Windows makes the copy from the bundled core as it starts it, so
-		// until then the bundled one stands for it.
+		// Windows makes the copy from the core in use as it starts it, so
+		// until then that core stands for it.
 		cm.Source = func(b string) string {
 			if b == tunBin {
-				return bin
+				return appRef.coreFile()
 			}
 			return b
 		}
@@ -310,6 +315,7 @@ func newApp() (*App, error) {
 		provNodes: map[string][]string{}, lastNode: map[string]string{}, routeBytes: map[string]int64{},
 		gw: gateway.New(osGateway(), filepath.Join(data, "gateway-before.json")),
 	}
+	appRef = a
 	ps.Vet = a.vetUpdate
 	platformSetup(a)
 	a.startSpeed()
@@ -486,6 +492,7 @@ func (a *App) start() {
 	go a.loop()
 	platformStart(a) // Android: the tile, the notification, the VPN coming back
 	go a.updateLoop()
+	go a.coreUpdateLoop()
 	go a.webdavLoop()
 	go a.xboardSyncOnStart()
 	go a.devLoop()
@@ -1729,14 +1736,14 @@ func (a *App) tellTunDevice() {
 // again, with a config built anew (TUN is out of it now).
 func (a *App) leaveTunCore(err error) bool {
 	var se *core.StartError
-	if !errors.As(err, &se) || a.tunBin == a.coreBin || a.core.Bin != a.tunBin {
+	if !errors.As(err, &se) || a.tunBin == a.coreFile() || a.core.Bin != a.tunBin {
 		return false
 	}
 	why := err.Error()
 	a.tunFault.Store(&why)
 	log.Println("tun: its core did not start, running the bundled one:", why)
 	a.core.Stop()
-	a.core.SetBin(a.coreBin)
+	a.core.SetBin(a.coreFile())
 	return true
 }
 
@@ -1770,7 +1777,7 @@ func (a *App) tunFailed() bool {
 // makes it (tun.Spawn), and that is the only prompt.
 func (a *App) installTun() error {
 	a.tellTunDevice()
-	err := osTun.install(a.coreBin, a.tunBin)
+	err := osTun.install(a.coreFile(), a.tunBin)
 	a.noteTunInstall(err)
 	if err != nil {
 		return err
@@ -3369,7 +3376,7 @@ func (a *App) snapshot() Snapshot {
 	// and the note is dropped here once it no longer tells what happens.
 	sw := a.switchFor(note, px, provNodes, cs, s, on)
 	snap := Snapshot{
-		Update: a.updateView(), UpdateInfo: a.updateInfo(),
+		Update: a.updateView(), UpdateInfo: a.updateInfo(), CoreUpdate: a.coreUpdateView(),
 		Mode: s.Mode, Pending: pending, Version: mygo.App.Version(), RuleCount: a.ruleCount(s),
 		Settings: s, ConfigPath: a.core.ConfigPath(), OpenAtLogin: openAtLogin, LoginNeedsAdmin: loginAdmin, ClashLinks: a.clash.view(), RuleSets: a.ruleSetViews(s), Packs: a.packViews(s),
 		ControllerTCP: a.core.TCPAddr(),
