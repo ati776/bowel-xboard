@@ -24,7 +24,7 @@ func updateInstallHint() string {
 	if onAndroid {
 		return i18n.T("在浏览器里下载安装包，下载完点开安装", "Downloads the installer in the browser; open it to install")
 	}
-	return i18n.T("在后台下载并装好，期间网络不受影响；装好后再决定什么时候重启", "Downloads and installs in the background without touching the network; you choose when to restart")
+	return i18n.T("在浏览器里下载新版安装包，安装后重启 大水牛Pro", "Downloads the new installer in the browser; install it, then reopen 大水牛Pro")
 }
 
 func updateRestartHint() string {

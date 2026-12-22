@@ -1,25 +1,21 @@
 package main
 
-// Updating bowel on Android. mygo's updater replaces an installed app on the
-// desktop and has nothing for a phone, where only the system installs an
-// APK. As the Flutter app did (mobile/bridge/update.go, state.dart), the app
-// asks the project's releases now and then whether there is a newer one and,
-// when the user taps 去下载, opens that release's APK for this ABI in the
-// browser on phones. A TV downloads the same release in the app and asks
-// the system to confirm installation (app_tv_update.go). The
-// update shows through the desktop's state (a.upd) and words (ui_update.go):
-// osUpdate is replaced here, and a found update has open in place of
-// install. The notice on 代理 can be closed for one version; 设置 › 关于
-// goes on offering it.
+// Updating the app from the panel's version API. Desktop builds used to use
+// mygo's signed updater and Android used GitHub releases; now every supported
+// platform asks the panel at appUpdateURL and opens the download URL the
+// panel gives for that platform. On Android and a TV, the existing phone and
+// TV handling remains: phones open the download in the browser and TVs may
+// still stage an APK for installation (app_tv_update.go). The update shows
+// through the desktop's state (a.upd) and words (ui_update.go): osUpdate is
+// replaced here, and a found update has open in place of install. The notice
+// on 代理 can be closed for one version; 设置 › 关于 goes on offering it.
 
 import (
 	"context"
 	"fmt"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
-	"path"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -38,16 +34,11 @@ import (
 var platformUpdate func(a *App)
 
 func init() {
-	if onAndroid {
+	switch runtime.GOOS {
+	case "windows", "darwin", "android":
 		platformUpdate = (*App).useAPKUpdates
 	}
 }
-
-// apkReleasesURL is the project's releases. Its /latest redirects to the
-// newest release that is neither a draft nor a prerelease, and unlike
-// GitHub's API it is not counted against the address asking, which with a
-// shared node is soon used up.
-var apkReleasesURL = "https://github.com/21stware/bowel/releases"
 
 const (
 	// apkCheckTimeout is the most one way out is given to answer.
@@ -70,11 +61,6 @@ func apkArch(goarch string) string {
 		return "armv7"
 	}
 	return "arm64"
-}
-
-// apkURL is the release's APK for goarch, as the release workflow names it.
-func apkURL(releases, tag, goarch string) string {
-	return releases + "/download/" + tag + "/bowel-" + strings.TrimPrefix(tag, "v") + "-android-" + apkArch(goarch) + ".apk"
 }
 
 // apkUpdate is what the last check found.
@@ -133,12 +119,18 @@ func (a *App) useAPKUpdates() {
 		apkState.dismissed = strings.TrimSpace(string(b))
 		apkState.mu.Unlock()
 	}
-	osUpdate.enabled = func() bool { return versionParts(current) != nil }
+	osUpdate.enabled = func() bool {
+		switch runtime.GOOS {
+		case "windows", "darwin", "android":
+			return versionParts(versionWithoutPrefix(current)) != nil
+		}
+		return false
+	}
 	osUpdate.check = func(ctx context.Context) (*foundUpdate, error) {
-		var up *apkUpdate
+		var found *appRelease
 		var err error
 		for _, c := range a.apkClients() {
-			up, err = latestAPK(ctx, c, apkReleasesURL, current, runtime.GOARCH)
+			found, err = fetchAppRelease(ctx, c, appUpdateURL, runtime.GOOS, current)
 			c.CloseIdleConnections()
 			if err == nil {
 				break
@@ -146,6 +138,15 @@ func (a *App) useAPKUpdates() {
 		}
 		if err != nil {
 			return nil, err
+		}
+		var up *apkUpdate
+		if found != nil {
+			up = &apkUpdate{Version: found.Version, URL: found.URL}
+			if onAndroid {
+				// The panel gives one Android download URL; name the device's
+				// architecture for the TV downloader and the package text.
+				up.Arch = apkArch(runtime.GOARCH)
+			}
 		}
 		apkState.mu.Lock()
 		apkState.checked, apkState.found = time.Now(), up
@@ -251,77 +252,6 @@ func (a *App) dismissAPKUpdate(v string) {
 		log.Println("update:", err)
 	}
 	a.upd.changed()
-}
-
-// latestAPK asks for the latest release; nil when current is it, or newer.
-func latestAPK(ctx context.Context, c *http.Client, releases, current, goarch string) (*apkUpdate, error) {
-	ctx, cancel := context.WithTimeout(ctx, apkCheckTimeout)
-	defer cancel()
-	cc := *c
-	// The answers wanted are the redirects themselves.
-	cc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	to, err := redirectOf(ctx, &cc, http.MethodGet, releases+"/latest")
-	if err != nil {
-		return nil, err
-	}
-	tag := path.Base(to)
-	version := strings.TrimPrefix(tag, "v")
-	if !strings.Contains(to, "/releases/tag/") || versionParts(version) == nil {
-		return nil, fmt.Errorf("unexpected latest release: %s", to)
-	}
-	if !newerVersion(version, current) {
-		return nil, nil
-	}
-	up := &apkUpdate{Version: version, URL: releases + "/tag/" + tag}
-	apk := apkURL(releases, tag, goarch)
-	if to, err := redirectOf(ctx, &cc, http.MethodHead, apk); err == nil {
-		up.URL, up.Arch, up.Size = apk, apkArch(goarch), sizeAt(ctx, &cc, apk, to)
-	}
-	return up, nil
-}
-
-// sizeAt is the bytes of the file stored at to, where from redirected: 0
-// when the storage does not say.
-func sizeAt(ctx context.Context, c *http.Client, from, to string) int64 {
-	base, err := url.Parse(from)
-	if err != nil {
-		return 0
-	}
-	at, err := base.Parse(to)
-	if err != nil {
-		return 0
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, at.String(), nil)
-	if err != nil {
-		return 0
-	}
-	resp, err := c.Do(req)
-	if err != nil {
-		return 0
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || resp.ContentLength <= 0 {
-		return 0
-	}
-	return resp.ContentLength
-}
-
-// redirectOf is where the address sends the request on.
-func redirectOf(ctx context.Context, c *http.Client, method, address string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, method, address, nil)
-	if err != nil {
-		return "", err
-	}
-	resp, err := c.Do(req)
-	if err != nil {
-		return "", err
-	}
-	resp.Body.Close()
-	to := resp.Header.Get("Location")
-	if resp.StatusCode/100 != 3 || to == "" {
-		return "", fmt.Errorf("%s: %s", address, resp.Status)
-	}
-	return to, nil
 }
 
 // newerVersion: both are dotted numbers and latest is the greater. Anything
