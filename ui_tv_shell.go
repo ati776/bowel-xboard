@@ -118,7 +118,7 @@ type tvPageDef struct{ id, zh, en string }
 var tvPages = []tvPageDef{
 	{"home", "主页", "Home"},
 	{"activity", "活动", "Activity"},
-	{"providers", "提供商", "Providers"},
+	{"tickets", "工单", "Tickets"},
 	{"settings", "设置", "Settings"},
 }
 
@@ -159,8 +159,8 @@ func (u *UI) tvView(p *pal) {
 					switch page {
 					case "activity":
 						u.tvActivity(p)
-					case "providers":
-						u.tvProviders(p)
+					case "tickets":
+						u.ticketsPage(p)
 					case "settings":
 						u.tvSettings(p)
 					default:
@@ -1158,8 +1158,8 @@ func (u *UI) tvFull(p *pal, page string) {
 		switch page {
 		case "activity":
 			u.activityPage(p)
-		case "providers":
-			u.providersPage(p)
+		case "tickets":
+			u.ticketsPage(p)
 		case "settings":
 			u.tvSettingsAll(p) // the TV's own, not the desktop's window (ui_tv_settings.go)
 		default:

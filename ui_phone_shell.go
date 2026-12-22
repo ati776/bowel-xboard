@@ -21,6 +21,7 @@ package main
 // The settings' file (ui_phone_settings.go) has the controls these use.
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -159,7 +160,7 @@ type phoneTabDef struct {
 var phoneTabs = []phoneTabDef{
 	{"home", "主控", "Control", tabRoute},
 	{"activity", "活动", "Activity", tabActivity},
-	{"providers", "提供商", "Provider", tabLayers},
+	{"tickets", "工单", "Tickets", tabTicket},
 	{"settings", "设置", "Settings", gear},
 }
 
@@ -172,6 +173,7 @@ var (
 	tabRoute    = icon(`<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5"/>`)
 	tabActivity = icon(`<path d="M7 20V4"/><path d="M3 8l4-4 4 4"/><path d="M17 4v16"/><path d="M13 16l4 4 4-4"/>`)
 	tabLayers   = icon(`<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>`)
+	tabTicket   = icon(`<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>`)
 )
 
 // phoneView is the window at a phone's width: the tabs, and the pages
@@ -257,22 +259,30 @@ func (u *UI) phoneTabsPage(p *pal) {
 		// phone tabs alive lazily (matching desktop mainPages) so switching
 		// between tabs does not destroy and rebuild the whole page tree.
 		ui.Box().Style(style.Grow(1), style.Basis(0), style.MinHeight(0)).Children(func() {
+			active := func(pg string) bool {
+				if pg == "providers" {
+					return u.page.Get() == "providers"
+				}
+				return u.phoneTab() == pg
+			}
 			tab := func(pg string, body func()) {
-				seen := ui.NewSignal(ui.Untrack(func() bool { return u.phoneTab() == pg }))
-				ui.Watch(func() bool { return u.phoneTab() == pg }, func(on, _ bool) {
+				seen := ui.NewSignal(ui.Untrack(func() bool { return active(pg) }))
+				ui.Watch(func() bool { return active(pg) }, func(on, _ bool) {
 					if on && !seen.Peek() {
 						seen.Set(true)
 					}
 				})
 				ui.Show(seen.Get, func() {
 					ui.Column().Key("tab-"+pg).
-						Hidden(func() bool { return u.phoneTab() != pg }).
+						Hidden(func() bool { return !active(pg) }).
 						Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Padding(func() style.Edges { return style.Edges{Bottom: decoFoot(p)} })).
 						Children(body)
 				})
 			}
 			tab("home", func() { u.homePhone(p) })
 			tab("activity", func() { u.activityPage(p) })
+			tab("tickets", func() { u.ticketsPage(p) })
+			// Providers remain reachable from links; the tab is 工单.
 			tab("providers", func() { u.providersPage(p) })
 			tab("settings", func() {
 				if phoneSettingsTab != nil {
@@ -381,9 +391,19 @@ func (u *UI) phoneTabFace(p *pal, b ui.Element, id string, icon *ui.SVG, label s
 			ui.Box().Key("glyph").Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).IgnoreInput(true).Children(func() {
 				ui.Icon(icon).Style(style.Width(22), style.Height(22), style.TextColor(col))
 			})
-			if id == "providers" {
-				ui.Show(u.providerWarn, func() {
-					ui.Box().Style(style.Position(style.Absolute), style.Top(5), style.Right(18), style.Radius(p.r(radiusTag)), style.Background(p.warn), style.Width(7), style.Height(7))
+			if id == "tickets" {
+				uniq := func() int { return u.snap.Get().TicketUnread }
+				ui.Show(func() bool { return uniq() > 0 }, func() {
+					ui.Box().Style(style.Position(style.Absolute), style.Top(2), style.Right(10), style.MinWidth(18), style.Height(18), style.Padding(0, 4), style.Radius(p.r(radiusPill)), style.Background(p.signal),
+						style.Align(style.Center), style.Justify(style.Center), style.BorderColor(p.card), style.BorderWidth(2), style.NoShrink(true)).Children(func() {
+						ui.Text(func() string {
+							n := uniq()
+							if n > 99 {
+								return "99+"
+							}
+							return strconv.Itoa(n)
+						}).Style(style.FontSize(10), style.FontWeight(700), style.TextColor(style.Hex("#ffffff")), style.LineHeight(1.0), style.NoWrap(true))
+					})
 				})
 			}
 		})

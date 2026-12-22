@@ -19,7 +19,7 @@ import (
 var pages = []struct{ id, zh, en string }{
 	{"home", "总控", "Control"},
 	{"activity", "活动", "Activity"},
-	{"providers", "提供商", "Provider"},
+	{"tickets", "工单", "Tickets"},
 	{"routes", "路由组", "Routes"},
 }
 
@@ -54,10 +54,8 @@ func (u *UI) titleBar(p *pal) {
 							return p.ink2
 						}
 						p.word(i18n.T(pg.zh, pg.en)).Style(style.FontSize(textBody), style.FontWeight(600), style.TextColor(col))
-						if id == "providers" {
-							ui.Show(u.providerWarn, func() {
-								ui.Box().Style(style.Width(5), style.Height(5), style.Radius(p.r(radiusPill)), style.Background(p.warn))
-							})
+						if id == "tickets" {
+							ticketBadge(p, func() int { return u.snap.Get().TicketUnread })
 						}
 					})
 				})

@@ -60,6 +60,16 @@ type App struct {
 	xb        *xboard.Store
 	xbMu      sync.Mutex
 	xbErr     atomic.Pointer[string]
+	// Tickets (app_tickets.go): the account's list, its local read markers
+	// and why the last fetch failed. tkMu guards all of them.
+	tkMu         sync.Mutex
+	tkTickets    []xboard.Ticket
+	tkOwner      string
+	tkSeen       map[string]map[int]int64
+	tkSeenLoaded bool
+	tkLoaded     bool
+	tkErr        string
+	tkFetching   bool
 	providers *provider.Store
 	ruleSets  *ruleset.Store
 	packs     *pack.Store // installed service packs (app_packs.go)
@@ -495,6 +505,7 @@ func (a *App) start() {
 	go a.coreUpdateLoop()
 	go a.webdavLoop()
 	go a.xboardSyncOnStart()
+	go a.ticketLoop()
 	go a.devLoop()
 	go a.refreshTools()
 	go a.probeSources()
@@ -3371,6 +3382,10 @@ func (a *App) snapshot() Snapshot {
 	a.mu.Unlock()
 	slices.Sort(pending)
 
+	ticketLoaded, ticketErr := a.ticketStatus()
+	tickets := a.ticketViews()
+	ticketUnread := a.ticketUnreadCount()
+
 	on := a.takeoverOn(s)
 	// After the lock: a node's name is read through the interface's own rules,
 	// and the note is dropped here once it no longer tells what happens.
@@ -3382,6 +3397,10 @@ func (a *App) snapshot() Snapshot {
 		ControllerTCP: a.core.TCPAddr(),
 		CanUndoImport: a.canUndoImport(),
 		Core:          Core{State: string(cs.State), Version: cs.Version, Memory: a.mon.Now().Memory, Error: cs.Error},
+		Tickets:       tickets,
+		TicketUnread:  ticketUnread,
+		TicketLoaded:  ticketLoaded,
+		TicketErr:     ticketErr,
 		Routes:        []RouteView{},
 		Nodes:         []NodeView{},
 		Providers:     []ProviderView{},

@@ -101,6 +101,13 @@ type Snapshot struct {
 	UpdateInfo UpdateInfo `json:"updateInfo"`
 	// CoreUpdate is a newer mihomo core, and how far updating it has got.
 	CoreUpdate *CoreUpdateView `json:"coreUpdate,omitempty"`
+	// Tickets are the Xboard account's support tickets, newest first.
+	Tickets []TicketView `json:"tickets,omitempty"`
+	// TicketUnread is how many tickets have a reply the user has not seen.
+	TicketUnread int `json:"ticketUnread,omitempty"`
+	// TicketLoaded is whether a ticket list has arrived.
+	TicketLoaded bool   `json:"ticketLoaded,omitempty"`
+	TicketErr    string `json:"ticketErr,omitempty"`
 }
 
 // UpdateInfo is about updating, whether or not there is a new version.
@@ -147,6 +154,18 @@ type CoreUpdateView struct {
 	Updating bool   `json:"updating,omitempty"`
 	// Percent of the download.
 	Percent int `json:"percent,omitempty"`
+}
+
+// TicketView is one support ticket in the 工单 tab.
+type TicketView struct {
+	ID          int    `json:"id"`
+	Level       int    `json:"level"`
+	ReplyStatus int    `json:"replyStatus"`
+	Status      int    `json:"status"`
+	Subject     string `json:"subject"`
+	CreatedAt   int64  `json:"createdAt"`
+	UpdatedAt   int64  `json:"updatedAt"`
+	Unread      bool   `json:"unread,omitempty"`
 }
 
 // Issue is the news line: shown only when degraded or broken.

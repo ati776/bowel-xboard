@@ -171,6 +171,7 @@ func SignIn(ctx context.Context, client *http.Client, panel, email, password str
 }
 
 type envelope struct {
+	Status  string          `json:"status,omitempty"`
 	Data    json.RawMessage `json:"data"`
 	Token   string          `json:"token"`
 	Message string          `json:"message"`

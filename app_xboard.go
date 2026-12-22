@@ -104,6 +104,7 @@ func (a *App) xboardSignIn(ctx context.Context, panel, email, password string, a
 			}
 		}
 	}
+	a.ticketsAccountSettled(acct)
 	a.setXboardErr(nil)
 	a.emit()
 	return acct, nil
@@ -260,6 +261,7 @@ func (a *App) xboardLogout() error {
 	if err := a.xb.Clear(); err != nil {
 		return err
 	}
+	a.ticketsClear()
 	a.setXboardErr(nil)
 	a.emit()
 	return nil

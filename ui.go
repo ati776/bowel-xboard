@@ -77,7 +77,7 @@ type UI struct {
 	tickLast Tick
 	tickSame int
 
-	page  *ui.Signal[string] // home, activity, providers, routes
+	page  *ui.Signal[string] // home, activity, tickets, providers, routes
 	shell string             // last shell drawn in window: main, rail, phone, tv, setup
 	// drop is a backup dropped on the window, waiting for its password.
 	drop dropState
@@ -100,7 +100,8 @@ type UI struct {
 	act    activityUI
 	prov   providersUI
 	setup  setupUI
-	xb     xboardUI // the Xboard account form and dialog (ui_xboard.go)
+	xb     xboardUI  // the Xboard account form and dialog (ui_xboard.go)
+	tk     ticketsUI // the 工单 tab (ui_tickets.go)
 	set    settingsUI
 	clog   changelogUI
 	panel  panelUI
@@ -141,6 +142,7 @@ func newUI(a *App) *UI {
 		nearLink:    newNearbyLinkAsk(),
 		prov:        newProvidersUI(),
 		xb:          newXboardUI(a),
+		tk:          newTicketsUI(),
 	}
 	u.routes = newRoutesUI(u)
 	return u
@@ -822,7 +824,7 @@ func (u *UI) shortcuts() {
 	}
 	ui.Shortcut(ui.Cmd, ui.Key1, page(func() { u.page.Set("home") }))
 	ui.Shortcut(ui.Cmd, ui.Key2, page(func() { u.page.Set("activity") }))
-	ui.Shortcut(ui.Cmd, ui.Key3, page(func() { u.page.Set("providers") }))
+	ui.Shortcut(ui.Cmd, ui.Key3, page(func() { u.page.Set("tickets") }))
 	ui.Shortcut(ui.Cmd, ui.Key4, page(func() {
 		if u.hasRoutesTab() {
 			u.page.Set("routes")
@@ -913,7 +915,7 @@ func (u *UI) tabletBack() {
 func (u *UI) onPage(pg string) bool {
 	cur := u.page.Get()
 	if pg == "home" {
-		return cur != "activity" && cur != "providers" && cur != "routes" && cur != "settings"
+		return cur != "activity" && cur != "tickets" && cur != "providers" && cur != "routes" && cur != "settings"
 	}
 	return cur == pg
 }
@@ -959,6 +961,8 @@ func (u *UI) mainPages(p *pal, rail bool) {
 			}
 			tab("home", func() { u.homePage(p) })
 			tab("activity", func() { u.activityPage(p) })
+			tab("tickets", func() { u.ticketsPage(p) })
+			// Providers keep their page for links and fixes; the tab itself is 工单.
 			tab("providers", func() { u.providersPage(p) })
 			tab("routes", func() { u.routesPage(p) })
 			// Only Android's, as wide as a tablet: there the settings are a

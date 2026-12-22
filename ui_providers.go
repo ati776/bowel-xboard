@@ -227,7 +227,7 @@ func (u *UI) providersPage(p *pal) {
 	})
 	// On a phone a source's page pushed over this one would cover them:
 	// that page has them then (provPhoneDetail).
-	ui.Show(func() bool { return !onPhone() || !u.phoneRouter().CanGoBack() }, func() { u.provDialogs(p) })
+	ui.Show(func() bool { return u.onPage("providers") && (!onPhone() || !u.phoneRouter().CanGoBack()) }, func() { u.provDialogs(p) })
 }
 
 // provDesk is the page at a desktop's width: the add bar, and under it the
