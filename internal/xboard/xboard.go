@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -38,17 +39,38 @@ func SubscriptionHeaders() map[string]string {
 	return map[string]string{AppSecretHeader: AppSecret}
 }
 
+// ErrAuth marks that the panel rejected the stored bearer token, so the
+// account loop should sign in again when a password is kept.
+var ErrAuth = errors.New("xboard authentication rejected")
+
+// AccountInfo is the part of an Xboard account the home card shows: the
+// account name, traffic used and allowed, and when its traffic resets and
+// its subscription ends. All sizes are bytes; both times are unix seconds.
+type AccountInfo struct {
+	Username       string    `json:"username,omitempty"`
+	Upload         int64     `json:"upload,omitempty"`
+	Download       int64     `json:"download,omitempty"`
+	TransferEnable int64     `json:"transfer_enable,omitempty"`
+	ExpiredAt      int64     `json:"expired_at,omitempty"`
+	NextResetAt    int64     `json:"next_reset_at,omitempty"`
+	UpdatedAt      time.Time `json:"updated_at,omitempty"`
+}
+
+// Used is the traffic counted against the plan, upload and download together.
+func (i AccountInfo) Used() int64 { return i.Upload + i.Download }
+
 // Account is what 大水牛Pro keeps of an Xboard login. The password is kept so
 // that the subscription link can be fetched again after it expires; the
 // file it is in is readable by the user alone.
 type Account struct {
-	PanelURL     string    `json:"panel_url"`
-	Email        string    `json:"email"`
-	Password     string    `json:"password,omitempty"`
-	Token        string    `json:"token,omitempty"`
-	SubscribeURL string    `json:"subscribe_url,omitempty"`
-	ProviderID   string    `json:"provider_id,omitempty"`
-	UpdatedAt    time.Time `json:"updated_at,omitempty"`
+	PanelURL     string       `json:"panel_url"`
+	Email        string       `json:"email"`
+	Password     string       `json:"password,omitempty"`
+	Token        string       `json:"token,omitempty"`
+	SubscribeURL string       `json:"subscribe_url,omitempty"`
+	ProviderID   string       `json:"provider_id,omitempty"`
+	UpdatedAt    time.Time    `json:"updated_at,omitempty"`
+	Info         *AccountInfo `json:"info,omitempty"`
 }
 
 // NormalizePanel turns what was typed as a panel address into its base URL:
@@ -114,23 +136,31 @@ func Login(ctx context.Context, client *http.Client, panel, email, password stri
 // SubscribeURL asks the panel for the account's subscription link. Some
 // panels expose it on v1, newer ones on v2; both are tried.
 func SubscribeURL(ctx context.Context, client *http.Client, panel, token string) (string, error) {
+	sub, _, err := subscribe(ctx, client, panel, token)
+	return sub, err
+}
+
+// subscribe fetches the subscription link and the account details that the
+// same getSubscribe answer carries. When a panel sends no account fields
+// the details stay nil, so older panels and fixtures keep working.
+func subscribe(ctx context.Context, client *http.Client, panel, token string) (string, *AccountInfo, error) {
 	base, err := NormalizePanel(panel)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if token == "" {
-		return "", errors.New(i18n.T("登录已失效，请重新登录", "The sign-in has expired; sign in again"))
+		return "", nil, errors.New(i18n.T("登录已失效，请重新登录", "The sign-in has expired; sign in again"))
 	}
 	var lastErr error
 	for _, endpoint := range []string{base + "/api/v1/user/getSubscribe", base + "/api/v2/user/getSubscribe"} {
 		env, status, err := call(ctx, client, http.MethodGet, endpoint, token, nil, "")
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 		if status >= 400 {
 			err := apiError(env, status)
 			if status == http.StatusUnauthorized || status == http.StatusForbidden {
-				return "", err
+				return "", nil, err
 			}
 			// A missing route is what triggers the next endpoint; a more
 			// useful error from an earlier endpoint is kept instead.
@@ -139,8 +169,16 @@ func SubscribeURL(ctx context.Context, client *http.Client, panel, token string)
 			}
 			continue
 		}
+		info := accountInfoFrom(env.Data)
 		if sub := subscribeFrom(env.Data); sub != "" {
-			return resolve(base, sub)
+			resolved, err := resolve(base, sub)
+			if err != nil {
+				return "", nil, err
+			}
+			if info != nil {
+				info.UpdatedAt = time.Now()
+			}
+			return resolved, info, nil
 		}
 		if msg := messageFrom(env); msg != "" {
 			lastErr = errors.New(msg)
@@ -149,7 +187,47 @@ func SubscribeURL(ctx context.Context, client *http.Client, panel, token string)
 	if lastErr == nil {
 		lastErr = errors.New(i18n.T("面板没有返回订阅地址", "The panel returned no subscription link"))
 	}
-	return "", lastErr
+	return "", nil, lastErr
+}
+
+// FetchAccountInfo reads the account details from getSubscribe without
+// changing the subscription link.
+func FetchAccountInfo(ctx context.Context, client *http.Client, panel, token string) (*AccountInfo, error) {
+	base, err := NormalizePanel(panel)
+	if err != nil {
+		return nil, err
+	}
+	if token == "" {
+		return nil, errors.New(i18n.T("登录已失效，请重新登录", "The sign-in has expired; sign in again"))
+	}
+	var lastErr error
+	for _, endpoint := range []string{base + "/api/v1/user/getSubscribe", base + "/api/v2/user/getSubscribe"} {
+		env, status, err := call(ctx, client, http.MethodGet, endpoint, token, nil, "")
+		if err != nil {
+			return nil, err
+		}
+		if status >= 400 {
+			err := apiError(env, status)
+			if status == http.StatusUnauthorized || status == http.StatusForbidden {
+				return nil, fmt.Errorf("%w: %v", ErrAuth, err)
+			}
+			if lastErr == nil || status != http.StatusNotFound {
+				lastErr = err
+			}
+			continue
+		}
+		if info := accountInfoFrom(env.Data); info != nil {
+			info.UpdatedAt = time.Now()
+			return info, nil
+		}
+		if msg := messageFrom(env); msg != "" {
+			lastErr = errors.New(msg)
+		}
+	}
+	if lastErr == nil {
+		lastErr = errors.New(i18n.T("面板没有返回账号信息", "The panel returned no account details"))
+	}
+	return nil, lastErr
 }
 
 // SignIn logs in and then fetches the subscription link, returning the
@@ -163,11 +241,15 @@ func SignIn(ctx context.Context, client *http.Client, panel, email, password str
 	if err != nil {
 		return Account{}, err
 	}
-	sub, err := SubscribeURL(ctx, client, base, token)
+	sub, info, err := subscribe(ctx, client, base, token)
 	if err != nil {
 		return Account{}, err
 	}
-	return Account{PanelURL: base, Email: strings.TrimSpace(email), Password: password, Token: token, SubscribeURL: sub}, nil
+	email = strings.TrimSpace(email)
+	if info != nil && info.Username == "" {
+		info.Username = email
+	}
+	return Account{PanelURL: base, Email: email, Password: password, Token: token, SubscribeURL: sub, Info: info}, nil
 }
 
 type envelope struct {
@@ -269,6 +351,80 @@ func subscribeFrom(raw json.RawMessage) string {
 		}
 	}
 	return ""
+}
+
+// accountInfoFrom reads the account fields of a getSubscribe data object.
+// It returns nil when the answer has none, such as the minimal answers old
+// panels and tests send.
+func accountInfoFrom(raw json.RawMessage) *AccountInfo {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
+		return nil
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil || m == nil {
+		return nil
+	}
+	email := rawFirstString(m, "username", "name", "email")
+	u, hasU := rawInt64(m, "u")
+	d, hasD := rawInt64(m, "d")
+	total, hasTotal := rawInt64(m, "transfer_enable")
+	expired, hasExpired := rawInt64(m, "expired_at")
+	reset, hasReset := rawInt64(m, "next_reset_at")
+	if !hasU && !hasD && !hasTotal && !hasExpired && !hasReset && email == "" {
+		return nil
+	}
+	return &AccountInfo{
+		Username:       email,
+		Upload:         u,
+		Download:       d,
+		TransferEnable: total,
+		ExpiredAt:      expired,
+		NextResetAt:    reset,
+	}
+}
+
+func rawFirstString(m map[string]json.RawMessage, keys ...string) string {
+	for _, k := range keys {
+		if s := rawString(m, k); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// rawInt64 accepts a JSON number, a numeric string, or null (absent).
+func rawInt64(m map[string]json.RawMessage, key string) (int64, bool) {
+	raw, ok := m[key]
+	if !ok {
+		return 0, false
+	}
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return 0, false
+	}
+	var n int64
+	if json.Unmarshal(raw, &n) == nil {
+		return n, true
+	}
+	var f float64
+	if json.Unmarshal(raw, &f) == nil {
+		return int64(f), true
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return 0, false
+		}
+		if v, err := strconv.ParseInt(s, 10, 64); err == nil {
+			return v, true
+		}
+		if f, err := strconv.ParseFloat(s, 64); err == nil {
+			return int64(f), true
+		}
+	}
+	return 0, false
 }
 
 // rawString reads one JSON string field without the quotes and escapes

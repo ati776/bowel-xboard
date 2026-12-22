@@ -57,9 +57,9 @@ type App struct {
 	settings *settings.Store
 	// xb keeps the Xboard account (app_xboard.go); xbMu serialises its
 	// sign-ins and xbErr is why the last one failed.
-	xb        *xboard.Store
-	xbMu      sync.Mutex
-	xbErr     atomic.Pointer[string]
+	xb    *xboard.Store
+	xbMu  sync.Mutex
+	xbErr atomic.Pointer[string]
 	// Tickets (app_tickets.go): the account's list, its local read markers
 	// and why the last fetch failed. tkMu guards all of them.
 	tkMu         sync.Mutex
@@ -70,22 +70,22 @@ type App struct {
 	tkLoaded     bool
 	tkErr        string
 	tkFetching   bool
-	providers *provider.Store
-	ruleSets  *ruleset.Store
-	packs     *pack.Store // installed service packs (app_packs.go)
-	core      *core.Manager
-	mon       *monitor.Monitor
-	revive    *reviver // starts a core that quit by itself
-	auto      gwAuto   // the gateway handing out addresses
-	devs      devices  // the devices that use the gateway
-	loc       *locate.Locator
-	http      *http.Client
-	coreMu    sync.RWMutex                  // guards coreBin, which updating the core changes
-	coreBin   string                        // the core in use: bundled, or a downloaded newer one
-	tunBin    string                        // the copy TUN runs: setuid, or on Windows started elevated
-	coreUpd   coreUpdateState               // a newer mihomo core found, and any update under way
-	refusals  atomic.Pointer[core.Refusals] // the last config's, nil for an imported one (whyRefused)
-	tunStale  atomic.Bool                   // tunBin is another version than coreBin
+	providers    *provider.Store
+	ruleSets     *ruleset.Store
+	packs        *pack.Store // installed service packs (app_packs.go)
+	core         *core.Manager
+	mon          *monitor.Monitor
+	revive       *reviver // starts a core that quit by itself
+	auto         gwAuto   // the gateway handing out addresses
+	devs         devices  // the devices that use the gateway
+	loc          *locate.Locator
+	http         *http.Client
+	coreMu       sync.RWMutex                  // guards coreBin, which updating the core changes
+	coreBin      string                        // the core in use: bundled, or a downloaded newer one
+	tunBin       string                        // the copy TUN runs: setuid, or on Windows started elevated
+	coreUpd      coreUpdateState               // a newer mihomo core found, and any update under way
+	refusals     atomic.Pointer[core.Refusals] // the last config's, nil for an imported one (whyRefused)
+	tunStale     atomic.Bool                   // tunBin is another version than coreBin
 	// tunFault is why the core at tunBin did not start; while it is set
 	// the bundled core runs in its place, with TUN out of its config.
 	tunFault  atomic.Pointer[string]
@@ -505,6 +505,7 @@ func (a *App) start() {
 	go a.coreUpdateLoop()
 	go a.webdavLoop()
 	go a.xboardSyncOnStart()
+	go a.accountLoop()
 	go a.ticketLoop()
 	go a.devLoop()
 	go a.refreshTools()
@@ -3393,6 +3394,7 @@ func (a *App) snapshot() Snapshot {
 	snap := Snapshot{
 		Update: a.updateView(), UpdateInfo: a.updateInfo(), CoreUpdate: a.coreUpdateView(),
 		Mode: s.Mode, Pending: pending, Version: mygo.App.Version(), RuleCount: a.ruleCount(s),
+		Account:  a.accountView(),
 		Settings: s, ConfigPath: a.core.ConfigPath(), OpenAtLogin: openAtLogin, LoginNeedsAdmin: loginAdmin, ClashLinks: a.clash.view(), RuleSets: a.ruleSetViews(s), Packs: a.packViews(s),
 		ControllerTCP: a.core.TCPAddr(),
 		CanUndoImport: a.canUndoImport(),

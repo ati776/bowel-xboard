@@ -299,7 +299,10 @@ func (u *UI) homePhone(p *pal) {
 		})
 	}
 	room.Children(func() {
-		ui.ScrollView().Key("home-phone").Style(style.Grow(1), style.Basis(0), style.MinHeight(0)).Children(board)
+		ui.ScrollView().Key("home-phone").Style(style.Grow(1), style.Basis(0), style.MinHeight(0)).Children(func() {
+			u.accountCard(p, true)
+			board()
+		})
 	})
 	u.phoneStateSheet(p)
 	u.phoneHeroSheet(p)

@@ -580,6 +580,7 @@ func (u *UI) homePage(p *pal) {
 	// The lines between the cells are the board showing through the gaps,
 	// or, twisted, drawn over them.
 	twisted := func() bool { return u.shownSettings().Borders == "twisted" }
+	u.accountCard(p, false)
 	board := ui.Box().Style(style.Grow(1), style.Overflow(style.Clip), style.Background(func() style.Color {
 		if twisted() {
 			return p.paper

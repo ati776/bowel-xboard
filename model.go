@@ -27,6 +27,18 @@ const (
 	StateOff      State = "off"
 )
 
+// AccountView is what the home account card shows for the signed-in Xboard
+// account. Loaded is false until account details have been fetched.
+type AccountView struct {
+	Username    string `json:"username"`
+	Email       string `json:"email"`
+	Loaded      bool   `json:"loaded"`
+	Used        int64  `json:"used"`
+	Total       int64  `json:"total"`
+	NextResetAt int64  `json:"nextResetAt,omitempty"`
+	ExpiredAt   int64  `json:"expiredAt,omitempty"`
+}
+
 // Snapshot is everything the page shows.
 // RuleSetView is what is known of a rule set.
 type RuleSetView struct {
@@ -48,8 +60,11 @@ type Snapshot struct {
 	Mode string `json:"mode"`
 	// SubscriptionDate is the update date the subscription lists, for
 	// example 2026年12月21日; "" when it lists none.
-	SubscriptionDate string   `json:"subscriptionDate,omitempty"`
-	Takeover         Takeover `json:"takeover"`
+	SubscriptionDate string `json:"subscriptionDate,omitempty"`
+	// Account is the signed-in Xboard account for the home card; nil when
+	// no Xboard account is signed in.
+	Account  *AccountView `json:"account,omitempty"`
+	Takeover Takeover     `json:"takeover"`
 	// Devices are the other devices that use the gateway.
 	Devices   []DeviceView   `json:"devices,omitempty"`
 	Routes    []RouteView    `json:"routes"`

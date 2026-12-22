@@ -3,6 +3,7 @@ package xboard
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -175,5 +176,68 @@ func TestStore(t *testing.T) {
 	}
 	if _, ok := s.Load(); ok {
 		t.Fatal("account still there after Clear")
+	}
+}
+
+func TestGetSubscribeAccountInfo(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/passport/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"auth_data":"Bearer wtok"}}`))
+	})
+	mux.HandleFunc("/api/v1/user/getSubscribe", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer wtok" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"message":"未登录"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{
+			"email":"mengkun520@gmail.com",
+			"u":536870912,"d":536870912,"transfer_enable":536870912000,
+			"expired_at":1803888000,"next_reset_at":1798416000,
+			"subscribe_url":"https://app.example/sss/tok"
+		}}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	acct, err := SignIn(context.Background(), srv.Client(), srv.URL, "mengkun520@gmail.com", "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acct.Info == nil {
+		t.Fatal("SignIn dropped account info")
+	}
+	if acct.Info.Username != "mengkun520@gmail.com" || acct.Info.Upload+acct.Info.Download != 1073741824 || acct.Info.TransferEnable != 536870912000 || acct.Info.ExpiredAt != 1803888000 || acct.Info.NextResetAt != 1798416000 {
+		t.Fatalf("info = %+v", acct.Info)
+	}
+	if acct.Info.UpdatedAt.IsZero() {
+		t.Fatal("account info has no UpdatedAt")
+	}
+	// FetchAccountInfo refreshes the same details, including a username
+	// from a panel that has one, without touching the subscription path.
+	info, err := FetchAccountInfo(context.Background(), srv.Client(), srv.URL, "Bearer wtok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info == nil || info.Used() != 1073741824 || info.TransferEnable != 536870912000 {
+		t.Fatalf("fetched info = %+v", info)
+	}
+}
+
+func TestFetchAccountInfoRejectsExpiredLogin(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"message":"未登录或登陆已过期"}`))
+	}))
+	defer srv.Close()
+	_, err := FetchAccountInfo(context.Background(), srv.Client(), srv.URL, "Bearer old")
+	if !errors.Is(err, ErrAuth) {
+		t.Fatalf("err = %v; want ErrAuth", err)
+	}
+}
+
+func TestAccountInfoUsernamePrecedence(t *testing.T) {
+	info := accountInfoFrom(json.RawMessage(`{"username":"大水牛","name":"Fallback","email":"a@b.c","u":"100","d":20,"transfer_enable":"500"}`))
+	if info == nil || info.Username != "大水牛" || info.Upload != 100 || info.Download != 20 || info.TransferEnable != 500 {
+		t.Fatalf("info = %+v", info)
 	}
 }

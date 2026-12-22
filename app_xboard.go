@@ -319,3 +319,87 @@ func (a *App) xboardSyncOnStart() {
 		a.emit()
 	}
 }
+
+// accountView is the signed-in account as the home card shows it. It is
+// nil when no Xboard account is saved; Loaded is false until details from
+// getSubscribe have been stored (an older account file starts that way).
+func (a *App) accountView() *AccountView {
+	acct, ok := a.xboardAccount()
+	if !ok {
+		return nil
+	}
+	v := &AccountView{Username: acct.Email, Email: acct.Email}
+	if acct.Info != nil {
+		v.Loaded = true
+		if acct.Info.Username != "" {
+			v.Username = acct.Info.Username
+		}
+		v.Used = acct.Info.Used()
+		v.Total = acct.Info.TransferEnable
+		v.NextResetAt = acct.Info.NextResetAt
+		v.ExpiredAt = acct.Info.ExpiredAt
+	}
+	return v
+}
+
+// accountLoop refreshes the account card's traffic and dates once a minute
+// while an Xboard account is signed in. It uses the stored bearer token,
+// signing in again only when the panel rejects it.
+func (a *App) accountLoop() {
+	time.Sleep(4 * time.Second)
+	for {
+		if acct, ok := a.xboardAccount(); ok && (acct.Token != "" || acct.Password != "") {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			a.refreshAccountInfo(ctx)
+			cancel()
+		}
+		time.Sleep(time.Minute)
+	}
+}
+
+// refreshAccountInfo fetches getSubscribe's account fields and stores them
+// on the saved account without changing its subscription link.
+func (a *App) refreshAccountInfo(ctx context.Context) {
+	acct, ok := a.xboardAccount()
+	if !ok {
+		return
+	}
+	if acct.Token == "" {
+		if acct.Password != "" {
+			if _, err := a.xboardSignIn(ctx, acct.PanelURL, acct.Email, acct.Password, false); err != nil {
+				log.Printf("xboard account: %v", err)
+			}
+		}
+		return
+	}
+	info, err := xboard.FetchAccountInfo(ctx, a.http, acct.PanelURL, acct.Token)
+	if err != nil {
+		if errors.Is(err, xboard.ErrAuth) && acct.Password != "" {
+			if _, err := a.xboardSignIn(ctx, acct.PanelURL, acct.Email, acct.Password, false); err != nil {
+				log.Printf("xboard account: %v", err)
+			}
+		} else {
+			log.Printf("xboard account: %v", err)
+		}
+		return
+	}
+	a.xbMu.Lock()
+	if a.xb == nil {
+		a.xbMu.Unlock()
+		return
+	}
+	cur, ok := a.xb.Load()
+	if !ok || cur.PanelURL != acct.PanelURL || cur.Email != acct.Email || cur.Token != acct.Token {
+		a.xbMu.Unlock()
+		return
+	}
+	cur.Info = info
+	cur.UpdatedAt = time.Now()
+	err = a.xb.Save(cur)
+	a.xbMu.Unlock()
+	if err != nil {
+		log.Printf("xboard account: %v", err)
+		return
+	}
+	a.emit()
+}
