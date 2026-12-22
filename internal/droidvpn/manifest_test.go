@@ -47,11 +47,10 @@ func TestManifestQueriesCaptivePortal(t *testing.T) {
 	}
 }
 
-// MIUI and HyperOS add a separate "获取应用列表" permission and may prompt
-// on package lookups unless the app opts out. The app never enumerates
-// installed packages (it only uses <queries>); opt out and do not request
-// com.android.permission.GET_INSTALLED_APPS itself.
-func TestManifestDoesNotRequestInstalledApps(t *testing.T) {
+// MIUI and HyperOS add a separate "获取应用列表" runtime permission, and the
+// app asks the system for it at startup where the phone defines it. It does
+// not ask for QUERY_ALL_PACKAGES: launcher apps still come from <queries>.
+func TestManifestRequestsInstalledApps(t *testing.T) {
 	b, err := os.ReadFile("kotlin/src/main/AndroidManifest.xml")
 	if err != nil {
 		t.Fatal(err)
@@ -67,15 +66,31 @@ func TestManifestDoesNotRequestInstalledApps(t *testing.T) {
 	if err := xml.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
+	requested := false
 	for _, p := range m.Permissions {
-		if p.Name == "com.android.permission.GET_INSTALLED_APPS" || p.Name == "android.permission.QUERY_ALL_PACKAGES" {
-			t.Errorf("manifest requests %s; package lookups should stay scoped to <queries>", p.Name)
+		if p.Name == "com.android.permission.GET_INSTALLED_APPS" {
+			requested = true
 		}
+		if p.Name == "android.permission.QUERY_ALL_PACKAGES" {
+			t.Error("manifest requests android.permission.QUERY_ALL_PACKAGES; package lookups should stay scoped to <queries>")
+		}
+	}
+	if !requested {
+		t.Error("manifest lacks uses-permission com.android.permission.GET_INSTALLED_APPS")
 	}
 	for _, d := range m.MetaData {
 		if d.Name == "do_not_need_get_installed_apps" && d.Value == "true" {
-			return
+			t.Error("manifest still opts out of the installed apps permission")
 		}
 	}
-	t.Error("manifest lacks <meta-data android:name=\"do_not_need_get_installed_apps\" android:value=\"true\"/>")
+	src, err := os.ReadFile("kotlin/src/main/kotlin/com/github/oboo/moho/internal/droidvpn/Droidvpn.kt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`INSTALLED_APPS_PERMISSION\s*=\s*"com\.android\.permission\.GET_INSTALLED_APPS"`).Match(src) {
+		t.Error("Droidvpn.kt does not name com.android.permission.GET_INSTALLED_APPS")
+	}
+	if !regexp.MustCompile(`requestPermissions\(arrayOf\(perm\), 0x6d7a\)`).Match(src) {
+		t.Error("Droidvpn.kt does not request the installed apps permission")
+	}
 }

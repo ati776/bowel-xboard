@@ -51,6 +51,9 @@ import java.util.concurrent.TimeUnit
 
 private const val TAG = "droidvpn"
 
+private const val INSTALLED_APPS_PERMISSION = "com.android.permission.GET_INSTALLED_APPS"
+private var askedInstalledApps = false
+
 fun makeVPN(): VPN = AndroidVPN()
 
 private const val ACTION_CAPTIVE_PORTAL_SIGN_IN = "android.net.conn.CAPTIVE_PORTAL" // ConnectivityManager's
@@ -105,6 +108,39 @@ private fun askForNotifications() {
     }
 }
 
+// 国产 ROM（如小米 HyperOS）把“获取应用列表”做成单独的运行时权限。
+// 只有系统定义了该权限才向系统申请，原生 Android 上直接跳过。
+private fun askForInstalledApps() {
+    if (askedInstalledApps) return
+    val a = Native.activity ?: return
+    val perm = INSTALLED_APPS_PERMISSION
+    if (a.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) {
+        askedInstalledApps = true
+        return
+    }
+    val supported = try {
+        a.packageManager.getPermissionInfo(perm, 0)
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    } catch (e: Exception) {
+        Log.w(TAG, "checking installed apps permission", e)
+        false
+    }
+    if (!supported) {
+        askedInstalledApps = true
+        return
+    }
+    askedInstalledApps = true
+    a.runOnUiThread {
+        try {
+            a.requestPermissions(arrayOf(perm), 0x6d7a)
+        } catch (e: Exception) {
+            Log.w(TAG, "asking for installed apps", e)
+        }
+    }
+}
+
 private class AndroidVPN : VPN {
     override fun libDir(): String = Native.context.applicationInfo.nativeLibraryDir
 
@@ -130,6 +166,8 @@ private class AndroidVPN : VPN {
         askForNotifications()
         return VpnLink.start(Native.context, o, c)
     }
+
+    override fun askInstalledApps() = askForInstalledApps()
 
     override fun await(pid: Long): String = VpnLink.await(pid)
 

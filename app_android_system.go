@@ -72,6 +72,7 @@ func platformStart(a *App) {
 	if err != nil {
 		return
 	}
+	v.AskInstalledApps()
 	var sub io.Closer = v.OnEvent(func(ev string) {
 		go a.vpnEvent(ev) // off the main thread, where the callback runs
 	})

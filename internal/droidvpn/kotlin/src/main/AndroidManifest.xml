@@ -3,17 +3,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- 小米/HyperOS 等国产系统单独的“获取应用列表”运行时权限。 -->
+    <uses-permission android:name="com.android.permission.GET_INSTALLED_APPS"/>
     <!-- To bring the VPN back after a restart or an update (BootReceiver). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- 后台保活 asks to be left out of battery optimization. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <application>
-        <!-- The app lists launcher apps only through <queries> below; it never
-             calls getInstalledPackages/Applications. Tell Xiaomi not to add
-             the separate "获取应用列表" permission and prompt for it. -->
-        <meta-data
-            android:name="do_not_need_get_installed_apps"
-            android:value="true"/>
         <activity
             android:name="com.github.oboo.moho.internal.droidvpn.PrepareActivity"
             android:exported="false"

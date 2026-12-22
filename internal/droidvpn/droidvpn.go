@@ -52,6 +52,10 @@ type VPN interface {
 	AlwaysOn() bool
 	// Notify shows the VPN's notification as s says, once it runs.
 	Notify(s Status)
+	// AskInstalledApps asks the system for its "installed apps" permission
+	// where the phone defines one (MIUI/HyperOS and other Chinese ROMs),
+	// once the app's window is up. Phones without it ignore the call.
+	AskInstalledApps()
 
 	// SetHideFromRecents keeps the app out of the recent apps, or not.
 	SetHideFromRecents(on bool)
