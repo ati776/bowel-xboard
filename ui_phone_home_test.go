@@ -221,11 +221,12 @@ func TestPhoneTakeoverTunError(t *testing.T) {
 	}
 }
 
-// TestPhoneBoardLayout: with no cell open the board is one screen, the map
-// at least phoneMapMin and the controls at the bottom; on a short board
-// (390×680) 路由组 keeps a line and the map gives way below phoneMapMin
-// (118 on a phone, 82 in a phone-wide window on a computer); with one open,
-// it takes what the strips leave, each strip a line.
+// TestPhoneBoardLayout: with no cell open the board is one screen, the
+// controls first under the account card, the map at least phoneMapMin and
+// the groups under it; on a short board (390×680) 路由组 keeps a line and
+// the map gives way below phoneMapMin (118 on a phone, 82 in a phone-wide
+// window on a computer); with one open, it takes what the strips leave,
+// each strip a line.
 func TestPhoneBoardLayout(t *testing.T) {
 	const w, h = 390, 800 - 32 - phoneTabBarH
 	for _, mobile := range []bool{true, false} {
@@ -235,7 +236,7 @@ func TestPhoneBoardLayout(t *testing.T) {
 		b := phoneBoardN(w, short, "", 7)
 		m, r := b["map"], b["routes"]
 		want := map[bool]float32{true: 118, false: 82}[mobile]
-		if r.H < phoneRoutesH(1, 0) || m.H != want || m.H+1+r.H+1+100+1+b["hero"].H != short {
+		if r.H < phoneRoutesH(1, 0) || m.H != want || b["hero"].Y != 0 || m.H+1+r.H+1+100+1+b["hero"].H != short {
 			t.Errorf("mobile=%v at 680: the map %v (want %v), 路由组 %v (want at least a line, %v)", mobile, m.H, want, r.H, phoneRoutesH(1, 0))
 		}
 		onMobile = was
@@ -245,11 +246,11 @@ func TestPhoneBoardLayout(t *testing.T) {
 		if b["map"].H < phoneMapMin {
 			t.Errorf("%d groups: the map is %v high", groups, b["map"].H)
 		}
-		if hero := b["hero"]; hero.Y+hero.H != h || hero.H < phoneHeroHeight() {
-			t.Errorf("%d groups: the controls at %v on a board %v high", groups, hero, h)
+		if hero, m := b["hero"], b["map"]; hero.Y != 0 || hero.H != phoneHeroHeight() || hero.Y+hero.H+1 != m.Y {
+			t.Errorf("%d groups: the controls at %v, not first above the map %v on a board %v high", groups, hero, m, h)
 		}
-		if a, e := b["apps"], b["events"]; a.Y != e.Y || a.W+e.W+1 != w {
-			t.Errorf("%d groups: 谁在用 %v and 刚刚 %v not side by side", groups, a, e)
+		if a, e := b["apps"], b["events"]; a.Y != e.Y || a.W+e.W+1 != w || a.Y+a.H != h {
+			t.Errorf("%d groups: 谁在用 %v and 刚刚 %v not side by side at the bottom", groups, a, e)
 		}
 	}
 	for _, open := range phoneCellIDs {
@@ -415,12 +416,13 @@ func TestPhoneHomeBoard(t *testing.T) {
 			t.Fatalf("no %q on the board: %q", s, tt.Texts())
 		}
 	}
-	// The board is where the cells are, none open.
+	// The board is where the cells are, none open: the controls first under
+	// the account card's notice, then the map and the groups.
 	m, _ := tt.Find(phoneCellName("map"))
 	hero, _ := tt.Find(phoneCellName("hero"))
-	board := ui.Rect{X: m.X, Y: m.Y, W: m.W, H: hero.Y + hero.H - m.Y}
-	if m.H < phoneMapMin || hero.Y+hero.H > 800 {
-		t.Fatalf("board doesn't fit one screen: map %v controls %v", m, hero)
+	board := ui.Rect{X: hero.X, Y: hero.Y, W: hero.W, H: 800 - 32 - 16 - phoneTabBarH}
+	if m.H < phoneMapMin || hero.H < phoneHeroHeight() || hero.Y >= m.Y || board.Y+board.H > 800 {
+		t.Fatalf("board doesn't fit one screen with the controls first: map %v controls %v", m, hero)
 	}
 	at := func(open, id string) ui.Rect {
 		r := phoneBoard(board.W, board.H, open)[id]
@@ -598,7 +600,7 @@ func TestPhoneHeroGroup(t *testing.T) {
 	}
 	// The switches are the controls', on the first screen, over the tabs.
 	for _, w := range []string{"接管", "TUN"} {
-		if r, ok := tt.Find(w); !ok || r.Y < 400 || r.Y+r.H > 800-16-phoneTabBarH {
+		if r, ok := tt.Find(w); !ok || r.Y < 0 || r.Y+r.H > 800-16-phoneTabBarH {
 			t.Errorf("%s isn't in the controls on the first screen: %v %v", w, r, ok)
 		}
 	}
@@ -700,8 +702,8 @@ func TestPhoneStateBar(t *testing.T) {
 	if !ok {
 		t.Fatal("no issue chip")
 	}
-	if top := 800 - 16 - phoneTabBarH - phoneHeroHeight(); r.Y < top {
-		t.Errorf("the issue chip is at %v, above the controls (%v)", r.Y, top)
+	if cell, ok := tt.Find(phoneCellName("hero")); !ok || r.Y < cell.Y || r.Y+r.H > cell.Y+cell.H {
+		t.Errorf("the issue chip is at %v, outside the controls %v", r, cell)
 	}
 	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	phoneSettle(tt)

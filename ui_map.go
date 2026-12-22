@@ -1407,12 +1407,6 @@ func (u *UI) mapCell(p *pal, v string, box ui.Rect) {
 		})
 	}
 	if strip {
-		// 主控's top left on a phone: the version badge sits in the first
-		// corner, above the map and clear of the speed's pick.
-		if u.appVersion() != "" {
-			b := u.versionBadge(p)
-			b.Style(style.Position(style.Absolute), style.Left(10), style.Top(8), style.ZIndex(1)).IgnoreInput(true)
-		}
 		// The speed keeps to a corner clear of you, the exits, and the
 		// names of you and the exit in use, where they are likely to go:
 		// where they head for, made again as that changes.

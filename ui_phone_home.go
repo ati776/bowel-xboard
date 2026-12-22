@@ -182,17 +182,18 @@ func phoneBoardN(w, h float32, open string, groups int) map[string]ui.Rect {
 	if open == "" {
 		heroH, pairH := phoneHeroHeight(), float32(100)
 		rest := h - heroH - pairH - 3*gap
+		// The controls sit first, under the account card's site notice.
 		// Short, the groups keep a line before the map keeps its least.
 		mapH := min(max(phoneMapMin, rest-phoneRoutesH(groups, rest)), rest-phoneRoutesH(1, 0))
 		y := float32(0)
-		out["map"] = ui.Rect{W: w, H: mapH}
+		out["hero"] = ui.Rect{Y: y, W: w, H: heroH}
+		y += heroH + gap
+		out["map"] = ui.Rect{Y: y, W: w, H: mapH}
 		y += mapH + gap
 		out["routes"] = ui.Rect{Y: y, W: w, H: max(0, rest-mapH)}
 		y += rest - mapH + gap
 		out["apps"] = ui.Rect{Y: y, W: half, H: pairH}
 		out["events"] = ui.Rect{X: half + gap, Y: y, W: w - half - gap, H: pairH}
-		y += pairH + gap
-		out["hero"] = ui.Rect{Y: y, W: w, H: h - y}
 		return out
 	}
 	if open == "routes" {
@@ -203,9 +204,9 @@ func phoneBoardN(w, h float32, open string, groups int) map[string]ui.Rect {
 		out["hero"] = ui.Rect{Y: h, W: w}
 		return out
 	}
-	rows := [][]string{{"map"}, {"routes"}, {"apps", "events"}, {"hero"}}
+	rows := [][]string{{"hero"}, {"map"}, {"routes"}, {"apps", "events"}}
 	if open == "apps" || open == "events" {
-		rows = [][]string{{"map"}, {"routes"}, {"apps"}, {"events"}, {"hero"}}
+		rows = [][]string{{"hero"}, {"map"}, {"routes"}, {"apps"}, {"events"}}
 	}
 	big := h - float32(len(rows)-1)*(phoneStripH+gap)
 	y := float32(0)
@@ -303,6 +304,10 @@ func (u *UI) homePhone(p *pal) {
 			u.accountCard(p, true)
 			board()
 		})
+		// The version ribbon across the home's top-left corner, over the
+		// account card and the board alike: a phone's first glance says
+		// which release it is running.
+		u.phoneVersionRibbon(p)
 	})
 	u.phoneStateSheet(p)
 	u.phoneHeroSheet(p)

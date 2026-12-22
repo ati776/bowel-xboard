@@ -796,6 +796,25 @@ func (u *UI) versionBadge(p *pal) ui.Element {
 	return b
 }
 
+// phoneVersionRibbon is the phone home's version badge: a diagonal sash
+// across the screen's top-left corner, over the account card and the board,
+// so that the release reads even before the map is in view.
+func (u *UI) phoneVersionRibbon(p *pal) {
+	full := u.appVersion()
+	label := versionBadgeText(full)
+	if label == "" {
+		return
+	}
+	b := ui.Box().Key("app-version").Style(style.Position(style.Absolute),
+		style.Left(-22), style.Top(5), style.Width(68), style.Height(18),
+		style.Rotate(-45), style.ZIndex(20), style.Align(style.Center), style.Justify(style.Center),
+		style.Background(p.accent), style.Radius(p.r(radiusTag))).IgnoreInput(true)
+	b.Tooltip(productName + " " + full)
+	b.Children(func() {
+		ui.Text(label).Style(style.FontSize(textLabel), style.FontWeight(600), style.TextColor(p.onAccent), style.NoWrap(true))
+	})
+}
+
 // heroNormal is the hero's normal view, in a cell of box's size: made
 // again as that changes (cellView).
 func (u *UI) heroNormal(p *pal, box ui.Rect) {
