@@ -305,13 +305,8 @@ func (a *App) xboardLogout() error {
 		return nil
 	}
 	acct, ok := a.xb.Load()
-	if ok && acct.ProviderID != "" {
-		if _, exists := a.providers.Get(acct.ProviderID); exists {
-			if err := a.deleteProvider(acct.ProviderID); err != nil {
-				return err
-			}
-		}
-	}
+	// Forget the account first: removing its provider reloads the core,
+	// which can take a while, and a failed reload must not keep the login.
 	if err := a.xb.Clear(); err != nil {
 		return err
 	}
@@ -319,8 +314,14 @@ func (a *App) xboardLogout() error {
 	a.purchaseClear()
 	a.noticeClear()
 	a.setXboardErr(nil)
+	var removeErr error
+	if ok && acct.ProviderID != "" {
+		if _, exists := a.providers.Get(acct.ProviderID); exists {
+			removeErr = a.deleteProvider(acct.ProviderID)
+		}
+	}
 	a.emit()
-	return nil
+	return removeErr
 }
 
 // xboardSyncOnStart refreshes the saved account's subscription link and

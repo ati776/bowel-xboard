@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -44,8 +45,10 @@ type xboardUI struct {
 	regEmail, regCode, regPassword, regInvite *ui.Signal[string]
 	// forgetEmail, forgetCode and forgetPassword are the password reset form.
 	forgetEmail, forgetCode, forgetPassword *ui.Signal[string]
-	// busy: a sign-in, refresh or sign-out runs.
+	// busy: a sign-in or refresh runs.
 	busy *ui.Signal[bool]
+	// gen invalidates callbacks from operations started before a sign-out.
+	gen atomic.Int64
 	// err is why the form's last action failed.
 	err *ui.Signal[string]
 	// manual: the first run shows the add card instead of the account form.
@@ -130,6 +133,9 @@ func (u *UI) xbApplyAccount(acct xboard.Account) {
 // xboardAfterSync is called on the main thread when the start-up refresh
 // ends: err, or nil for success.
 func (u *UI) xboardAfterSync(err error) {
+	if u.xb.relogin.Peek() {
+		return
+	}
 	if err != nil {
 		u.xb.lastErr.Set(err.Error())
 		return
@@ -552,6 +558,7 @@ func (u *UI) xbRegister() {
 	u.xb.err.Set("")
 	u.xb.busy.Set(true)
 	u.xbStartQuips()
+	gen := u.xb.gen.Load()
 	autoOn := !u.xb.dlg.Peek()
 	go func() {
 		ctx, cancel := context.WithTimeout(bg(), 60*time.Second)
@@ -565,6 +572,9 @@ func (u *UI) xbRegister() {
 			return
 		}
 		u.win.Update(func() {
+			if u.xb.gen.Load() != gen {
+				return
+			}
 			u.xb.busy.Set(false)
 			if err != nil {
 				u.xb.err.Set(err.Error())
@@ -620,6 +630,7 @@ func (u *UI) xbResetPassword() {
 	}
 	u.xb.err.Set("")
 	u.xb.busy.Set(true)
+	gen := u.xb.gen.Load()
 	go func() {
 		ctx, cancel := context.WithTimeout(bg(), 45*time.Second)
 		defer cancel()
@@ -628,6 +639,9 @@ func (u *UI) xbResetPassword() {
 			return
 		}
 		u.win.Update(func() {
+			if u.xb.gen.Load() != gen {
+				return
+			}
 			u.xb.busy.Set(false)
 			if err != nil {
 				u.xb.err.Set(err.Error())
@@ -669,6 +683,7 @@ func (u *UI) xbLogin(autoOn bool) {
 	u.xb.err.Set("")
 	u.xb.busy.Set(true)
 	u.xbStartQuips()
+	gen := u.xb.gen.Load()
 	go func() {
 		ctx, cancel := context.WithTimeout(bg(), 45*time.Second)
 		defer cancel()
@@ -677,6 +692,9 @@ func (u *UI) xbLogin(autoOn bool) {
 			return
 		}
 		u.win.Update(func() {
+			if u.xb.gen.Load() != gen {
+				return
+			}
 			u.xb.busy.Set(false)
 			if err != nil {
 				u.xb.err.Set(err.Error())
@@ -706,6 +724,7 @@ func (u *UI) xbRefresh() {
 	}
 	u.xb.busy.Set(true)
 	u.xb.lastErr.Set("")
+	gen := u.xb.gen.Load()
 	go func() {
 		ctx, cancel := context.WithTimeout(bg(), 45*time.Second)
 		defer cancel()
@@ -714,6 +733,9 @@ func (u *UI) xbRefresh() {
 			return
 		}
 		u.win.Update(func() {
+			if u.xb.gen.Load() != gen {
+				return
+			}
 			u.xb.busy.Set(false)
 			if err != nil {
 				u.xb.lastErr.Set(err.Error())
@@ -727,25 +749,27 @@ func (u *UI) xbRefresh() {
 	}()
 }
 
-// xbLogout forgets the account and removes the provider it made.
+// xbLogout forgets the account and removes the provider it made. The
+// signed-out screen is shown at once; removing the provider and reloading
+// the core can take a while, so that cleanup runs in the background.
 func (u *UI) xbLogout() {
-	if u.app == nil || u.xb.busy.Peek() {
+	if u.app == nil {
 		return
 	}
-	u.xb.busy.Set(true)
+	gen := u.xb.gen.Add(1)
 	u.xb.err.Set("")
+	u.xb.busy.Set(false)
+	u.xbSignedOut()
 	go func() {
 		err := u.app.xboardLogout()
-		if u.win == nil {
+		if err == nil || u.win == nil {
 			return
 		}
 		u.win.Update(func() {
-			u.xb.busy.Set(false)
-			if err != nil {
-				u.xb.err.Set(err.Error())
+			if u.xb.gen.Load() != gen {
 				return
 			}
-			u.xbSignedOut()
+			u.toast(err.Error())
 		})
 	}()
 }

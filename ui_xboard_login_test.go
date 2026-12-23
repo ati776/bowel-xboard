@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -124,5 +125,51 @@ func TestXboardLoginQuipWhileBusy(t *testing.T) {
 	tt.Frame()
 	if tt.HasText(xbQuips[1][0]) {
 		t.Fatal("quip still shown after sign-in finished")
+	}
+}
+
+// 退出登录在界面上立即生效，不等待后台删除订阅/重载内核。
+func TestXboardLogoutReturnsImmediately(t *testing.T) {
+	st, err := xboard.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	acct := xboard.Account{PanelURL: "https://panel.example", Email: "user@example.com"}
+	if err := st.Save(acct); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{xb: st, emitQueued: true}
+	u := xboardLoginUI(t, a)
+	u.xbApplyAccount(acct)
+
+	// Hold the account lock so the background cleanup cannot finish.
+	a.xbMu.Lock()
+	u.xbLogout()
+	if u.xb.has.Peek() || !u.xb.relogin.Peek() || !u.setup.on.Peek() || u.xb.busy.Peek() {
+		a.xbMu.Unlock()
+		t.Fatalf("sign-out was not immediate: has=%v relogin=%v setup=%v busy=%v",
+			u.xb.has.Peek(), u.xb.relogin.Peek(), u.setup.on.Peek(), u.xb.busy.Peek())
+	}
+	// A start-up refresh finishing now must not put the account back.
+	u.xboardAfterSync(nil)
+	if u.xb.has.Peek() {
+		a.xbMu.Unlock()
+		t.Fatal("start-up refresh restored the signed-out account")
+	}
+	if _, ok := st.Load(); !ok {
+		a.xbMu.Unlock()
+		t.Fatal("account was cleared before the cleanup lock was released")
+	}
+	a.xbMu.Unlock()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if _, ok := st.Load(); !ok {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("background sign-out did not clear the account")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
