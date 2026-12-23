@@ -1452,7 +1452,7 @@ func runVersion(c *Ctx) error {
 		c.printJSON(b, false)
 		return nil
 	}
-	fmt.Fprintln(c.out, "bowel "+c.env.Version)
+	fmt.Fprintln(c.out, "大水牛Pro "+c.env.Version)
 	return nil
 }
 
