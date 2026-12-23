@@ -2,6 +2,14 @@ package main
 
 import "runtime"
 
+// nativeGuideOS is the system this run is on. Only the Windows and macOS
+// desktop apps show the first-login guide; the web, phones and other
+// desktop builds do not. A var so tests can try the guide on a computer.
+var nativeGuideOS = runtime.GOOS
+
+// guideOnPlatform says whether the first-login guide belongs on goos.
+func guideOnPlatform(goos string) bool { return goos == "windows" || goos == "darwin" }
+
 // What the app is by the system it runs on. A phone's system is Android or
 // iOS: no tray, no menu bar, no window but the one, no system proxy to
 // set (taking over is the system's VPN), no other program to start the app

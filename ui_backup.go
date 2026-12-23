@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 
 	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 
 	"github.com/oboo/moho/internal/backup"
 	"github.com/oboo/moho/internal/configmerge"
@@ -21,10 +20,11 @@ func (u *UI) backupRows(p *pal) {
 	optRow(p, i18n.T("配置文件密码", "Configuration file password"),
 		i18n.T("可选。填了，导出的文件就用它加密，导入加密的文件时也填在这里；不填，导出的文件不加密，里面有订阅链接和节点信息",
 			"Optional. With one, an exported file is encrypted with it, and it opens an encrypted file on import; without, an exported file is not encrypted and holds your subscription links and nodes"), func() {
-			in := ui.TextInput(pass.text).
-				Placeholder(i18n.T("不加密", "No encryption")).Password(true).Key("backup-pass").Label(i18n.T("配置文件密码", "Configuration file password"))
-
-			ctlField(in, p, ctlM).Style(s.Font("SF Mono, Menlo"), s.Width(170))
+			pw := newPasswordInput(pass.text, p, passwordInputOpts{
+				key: "backup-pass", label: i18n.T("配置文件密码", "Configuration file password"),
+				placeholder: i18n.T("不加密", "No encryption"),
+			})
+			pw.root.Style(s.Font("SF Mono, Menlo"), s.Width(170))
 		})
 	optRow(p, i18n.T("导出配置", "Export configuration"),
 		phoneSays(i18n.T("把设置、Provider、规则和规则集存成一个文件，换电脑或重装时用；端口、局域网、TUN 等本机设置不在里面",

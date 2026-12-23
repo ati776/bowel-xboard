@@ -9,6 +9,7 @@ import (
 
 // 引导：首次登录后从接管开关开始，三步依次高亮，完成/跳过后不再出现。
 func TestGuideTutorial(t *testing.T) {
+	guideTestOS(t, "windows")
 	u := fixtureUI()
 	u.editSnap(func(s *Snapshot) {
 		s.Takeover.On = false
@@ -88,6 +89,7 @@ func TestGuideTutorial(t *testing.T) {
 
 // 跳过教程也记住完成状态。
 func TestGuideSkip(t *testing.T) {
+	guideTestOS(t, "windows")
 	u := fixtureUI()
 	u.editSnap(func(s *Snapshot) {
 		s.Takeover.On = false
@@ -107,6 +109,7 @@ func TestGuideSkip(t *testing.T) {
 
 // 设置里已看过引导时（GuideDone），登录后不再显示。
 func TestGuideRespectsGuideDone(t *testing.T) {
+	guideTestOS(t, "windows")
 	u := fixtureUI()
 	u.editSnap(func(s *Snapshot) {
 		s.Takeover.On = false
@@ -120,6 +123,7 @@ func TestGuideRespectsGuideDone(t *testing.T) {
 
 // 窗口缩放后，引导高亮框必须跟到新的目标位置，不能停在首帧坐标。
 func TestGuideTracksResize(t *testing.T) {
+	guideTestOS(t, "windows")
 	u := fixtureUI()
 	u.editSnap(func(s *Snapshot) {
 		s.Takeover.On = false
@@ -162,4 +166,52 @@ func absF(v float32) float32 {
 		return -v
 	}
 	return v
+}
+
+// guideTestOS runs a test as if on goos, for the guide's platform gate.
+func guideTestOS(t *testing.T, goos string) {
+	t.Helper()
+	old := nativeGuideOS
+	nativeGuideOS = goos
+	t.Cleanup(func() { nativeGuideOS = old })
+}
+
+// 引导只在 Windows 和 macOS 原生桌面版显示，网页、安卓、Linux 等不显示。
+func TestGuideOnlyWindowsAndMac(t *testing.T) {
+	for _, goos := range []string{"windows", "darwin"} {
+		if !guideOnPlatform(goos) {
+			t.Errorf("guideOnPlatform(%q) = false, want true", goos)
+		}
+	}
+	for _, goos := range []string{"linux", "android", "ios", "js", "freebsd"} {
+		if guideOnPlatform(goos) {
+			t.Errorf("guideOnPlatform(%q) = true, want false", goos)
+		}
+	}
+	old := nativeGuideOS
+	defer func() { nativeGuideOS = old }()
+	for _, goos := range []string{"linux", "js", "android"} {
+		nativeGuideOS = goos
+		u := fixtureUI()
+		u.editSnap(func(s *Snapshot) {
+			s.Takeover.On = false
+			s.Settings.GuideDone = false
+		})
+		u.armGuide()
+		if got := u.guide.step.Peek(); got != 0 {
+			t.Fatalf("guide armed on %s: step = %d", goos, got)
+		}
+	}
+	for _, goos := range []string{"windows", "darwin"} {
+		nativeGuideOS = goos
+		u := fixtureUI()
+		u.editSnap(func(s *Snapshot) {
+			s.Takeover.On = false
+			s.Settings.GuideDone = false
+		})
+		u.armGuide()
+		if got := u.guide.step.Peek(); got != 1 {
+			t.Fatalf("guide not armed on %s: step = %d", goos, got)
+		}
+	}
 }

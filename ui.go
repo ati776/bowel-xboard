@@ -750,6 +750,8 @@ func (u *UI) window(p *pal) {
 			u.tvFrame(p) // a phone's dialog for a TV's links (ui_tv.go)
 		}
 		u.remoteHint(p)
+		u.noticeAutoWatch()
+		u.noticeDialog(p)
 		ui.Show(func() bool { return u.guideEligible(size) }, func() {
 			// Track the highlighted control's box every frame while the
 			// guide is up so the mask and card follow layout/resize.

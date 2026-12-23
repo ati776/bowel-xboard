@@ -1121,8 +1121,47 @@ func (u *UI) noticeSection(p *pal, phone bool) {
 	})
 }
 
+// noticePopupPlatform is where a new announcement opens by itself on the
+// first start: the Android and the Windows/macOS desktop apps.
+func noticePopupPlatform(goos string) bool {
+	return goos == "android" || goos == "windows" || goos == "darwin"
+}
+
+func (u *UI) noticeAutoOn() bool {
+	if !noticePopupPlatform(nativeGuideOS) || u.setup.on.Get() || u.guide.step.Peek() != 0 {
+		return false
+	}
+	s := u.snap.Get()
+	return s.NoticesLoaded && s.NoticesNew && u.accountLook().ok
+}
+
+// noticeAutoWatch opens the notice dialog once when the signed-in account
+// has announcements the user has not seen yet.
+func (u *UI) noticeAutoWatch() {
+	ui.Watch(u.noticeAutoOn, func(on, _ bool) {
+		if !on {
+			return
+		}
+		if !u.pu.noticeOpen.Peek() {
+			u.pu.noticeOpen.Set(true)
+		}
+		u.noticeAck()
+	})
+}
+
+// noticeAck marks the current notices as seen, so the popup does not come
+// back on the next start.
+func (u *UI) noticeAck() {
+	if u.app == nil {
+		u.editSnap(func(s *Snapshot) { s.NoticesNew = false })
+		return
+	}
+	u.do(u.app.noticeAck)
+}
+
 func (u *UI) noticeOpenDialog() {
 	u.pu.noticeOpen.Set(true)
+	u.noticeAck()
 }
 
 func noticeDialogKey(s Snapshot) string {

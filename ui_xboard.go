@@ -273,35 +273,14 @@ func (u *UI) xbInput(p *pal, sig *ui.Signal[string], key, label, placeholder str
 	ctlField(in, p, ctlM).Style(style.Width(style.Fill))
 }
 
-// xbPasswordField renders a password input with an eye button after it.
+// xbPasswordField renders the shared password input with its eye button.
 // show toggles the input's masking without changing the stored value.
 func (u *UI) xbPasswordField(p *pal, sig *ui.Signal[string], key, label, placeholder string, show *ui.Signal[bool], focus bool, clear, submit func()) {
-	in := ui.TextInput(sig).Placeholder(placeholder).Password(func() bool { return !show.Get() }).
-		OnChange(clear).OnSubmit(submit).Key(key).Label(label)
-	if focus {
-		in = in.AutoFocus()
-	}
-	box := ui.Box()
-	box.Children(func() {
-		ctlBareInput(in)
-		ui.DynamicOn(show.Get, func(shown bool) {
-			tip := i18n.T("显示密码", "Show password")
-			glyph := eyeIcon
-			if shown {
-				tip = i18n.T("隐藏密码", "Hide password")
-				glyph = eyeOffIcon
-			}
-			b := ui.ButtonBase().Key(key + "-eye").Label(tip).Tooltip(tip).OnClick(func() { show.Set(!shown) })
-			b.Style(style.Width(28), style.Height(28), style.NoShrink(true), style.Padding(0),
-				style.Radius(p.r(radiusPill)), style.Justify(style.Center), style.Align(style.Center),
-				style.Cursor(style.CursorPointer), style.Background(style.Transparent),
-				style.Hover(style.Background(p.hover)), style.Pressed(style.Background(p.hair2)))
-			b.Children(func() {
-				ui.Icon(glyph).Style(style.Width(18), style.Height(18), style.NoShrink(true), style.TextColor(p.mute)).AccessHidden(true)
-			})
-		})
+	pw := newPasswordInput(sig, p, passwordInputOpts{
+		key: key, label: label, placeholder: placeholder, show: show, autoFocus: focus,
+		onChange: clear, onSubmit: submit,
 	})
-	ctlFieldBox(box, p, ctlM).Style(style.Width(style.Fill))
+	pw.root.Style(style.Width(style.Fill))
 }
 
 // xbSaveLoginChanged persists the "save account and password" choice as

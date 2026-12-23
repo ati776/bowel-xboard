@@ -175,6 +175,10 @@ type Snapshot struct {
 	Notices       []NoticeView `json:"notices,omitempty"`
 	NoticesLoaded bool         `json:"noticesLoaded,omitempty"`
 	NoticesErr    string       `json:"noticesErr,omitempty"`
+	// NoticesNew is whether the signed-in account has announcements it has
+	// not been shown yet; the desktop and Android apps open the notice
+	// dialog once for them.
+	NoticesNew bool `json:"noticesNew,omitempty"`
 	// Plans, PaymentMethods and Orders are the Xboard shop for the 购买 tab.
 	Plans          []PlanView          `json:"plans,omitempty"`
 	PaymentMethods []PaymentMethodView `json:"paymentMethods,omitempty"`

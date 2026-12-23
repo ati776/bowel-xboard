@@ -7,12 +7,92 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"log"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/oboo/moho/internal/xboard"
 )
+
+const (
+	noticeSeenFile  = "notices-seen.json"
+	noticeSeenLimit = 500
+)
+
+// noticeFingerprint identifies one version of a notice, so a later fetch
+// marks a notice new only when it is unseen or its content changed.
+func noticeFingerprint(n xboard.Notice) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%d\n%d\n%s\n%s", n.ID, n.UpdatedAt, n.Title, n.Content)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func (a *App) noticeSeenPath() string {
+	dir := a.dataDir
+	if dir == "" {
+		return noticeSeenFile
+	}
+	return filepath.Join(dir, noticeSeenFile)
+}
+
+// noticeLoadSeenLocked reads the accounts' seen notice versions. ntMu must be held.
+func (a *App) noticeLoadSeenLocked() {
+	if a.ntSeenLoaded {
+		return
+	}
+	a.ntSeenLoaded = true
+	a.ntSeen = map[string]map[string]bool{}
+	raw, err := os.ReadFile(a.noticeSeenPath())
+	if err != nil {
+		if !os.IsNotExist(err) {
+			log.Printf("notices: reading seen markers: %v", err)
+		}
+		return
+	}
+	var stored map[string]map[string]bool
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		log.Printf("notices: reading seen markers: %v", err)
+		return
+	}
+	if stored != nil {
+		a.ntSeen = stored
+	}
+}
+
+// noticeSaveSeenLocked writes the seen notice versions atomically. ntMu must be held.
+func (a *App) noticeSaveSeenLocked() {
+	if a.ntSeen == nil {
+		return
+	}
+	raw, err := json.Marshal(a.ntSeen)
+	if err != nil {
+		log.Printf("notices: saving seen markers: %v", err)
+		return
+	}
+	path := a.noticeSeenPath()
+	if dir := filepath.Dir(path); dir != "." && dir != "" {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			log.Printf("notices: saving seen markers: %v", err)
+			return
+		}
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		log.Printf("notices: saving seen markers: %v", err)
+		return
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		log.Printf("notices: saving seen markers: %v", err)
+	}
+}
 
 func (a *App) purchaseClear() {
 	a.buyMu.Lock()
@@ -34,6 +114,7 @@ func (a *App) noticeClear() {
 	a.ntLoaded = false
 	a.ntErr = ""
 	a.ntFetching = false
+	a.ntNew = false
 	a.ntMu.Unlock()
 }
 
@@ -62,6 +143,7 @@ func (a *App) purchaseAccountSettled(acct xboard.Account) {
 		a.ntNotices = nil
 		a.ntLoaded = false
 		a.ntErr = ""
+		a.ntNew = false
 	}
 	a.ntMu.Unlock()
 
@@ -181,9 +263,50 @@ func (a *App) refreshNotices(ctx context.Context) error {
 		a.emit()
 		return err
 	}
+	a.noticeLoadSeenLocked()
+	seen := a.ntSeen[owner]
+	isNew := false
+	for _, n := range notices {
+		if !seen[noticeFingerprint(n)] {
+			isNew = true
+			break
+		}
+	}
 	a.ntNotices = notices
 	a.ntLoaded = true
 	a.ntErr = ""
+	a.ntNew = isNew
+	a.ntMu.Unlock()
+	a.emit()
+	return nil
+}
+
+// noticeAck marks the signed-in account's current notices as seen and clears
+// the new flag, so the first-open popup is shown once per unseen notice.
+func (a *App) noticeAck() error {
+	acct, ok := a.xboardAccount()
+	if !ok {
+		return nil
+	}
+	owner := ticketOwner(acct)
+	a.ntMu.Lock()
+	a.noticeLoadSeenLocked()
+	seen := a.ntSeen[owner]
+	if seen == nil {
+		seen = map[string]bool{}
+		a.ntSeen[owner] = seen
+	}
+	for _, n := range a.ntNotices {
+		seen[noticeFingerprint(n)] = true
+	}
+	for key := range seen {
+		if len(seen) <= noticeSeenLimit {
+			break
+		}
+		delete(seen, key)
+	}
+	a.noticeSaveSeenLocked()
+	a.ntNew = false
 	a.ntMu.Unlock()
 	a.emit()
 	return nil
@@ -364,10 +487,10 @@ func (a *App) purchaseViews() (plans []PlanView, methods []PaymentMethodView, or
 	return plans, methods, orders, loaded, errText
 }
 
-func (a *App) noticeViews() (notices []NoticeView, loaded bool, errText string) {
+func (a *App) noticeViews() (notices []NoticeView, loaded bool, errText string, isNew bool) {
 	a.ntMu.Lock()
 	raw := append([]xboard.Notice(nil), a.ntNotices...)
-	loaded, errText = a.ntLoaded, a.ntErr
+	loaded, errText, isNew = a.ntLoaded, a.ntErr, a.ntNew
 	a.ntMu.Unlock()
 	notices = make([]NoticeView, 0, len(raw))
 	for _, n := range raw {
@@ -376,7 +499,7 @@ func (a *App) noticeViews() (notices []NoticeView, loaded bool, errText string) 
 			CreatedAt: n.CreatedAt,
 		})
 	}
-	return notices, loaded, errText
+	return notices, loaded, errText, isNew
 }
 
 // shopLoop refreshes the home card's notices every minute and the 购买

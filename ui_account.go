@@ -30,9 +30,10 @@ func (u *UI) accountLook() accountLook {
 	return accountLook{ok: true, v: *a}
 }
 
-// accountCard shows the signed-in account's card in the home page, and
-// the site notice dialog opened from it. phone lays it out in the phone
-// home's scrolling room, desktop across the top of the board.
+// accountCard shows the signed-in account's card in the home page. phone
+// lays it out in the phone home's scrolling room, desktop across the top
+// of the board. The site notice dialog is mounted by window, so it can
+// also open by itself on the first start.
 func (u *UI) accountCard(p *pal, phone bool) {
 	ui.Show(func() bool { return u.accountLook().ok }, func() {
 		if phone {
@@ -40,9 +41,6 @@ func (u *UI) accountCard(p *pal, phone bool) {
 		} else {
 			u.accountCardDesktop(p)
 		}
-	})
-	ui.Show(func() bool { return u.accountLook().ok && u.pu.noticeOpen.Get() }, func() {
-		u.noticeDialog(p)
 	})
 }
 

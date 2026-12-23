@@ -2301,15 +2301,6 @@ func (u *UI) optText(p *pal, key, label string, saved func() string, width float
 		})
 	}
 	f := u.set.field(key)
-	in := ui.TextInput(f.text)
-	if o.hint != nil {
-		in.Placeholder(o.hint)
-	} else if o.placeholder != "" {
-		in.Placeholder(o.placeholder)
-	}
-	if o.password {
-		in.Password(true)
-	}
 	// keep keeps the edit, when there is one: as the field is left, or
 	// the window closes on it.
 	keep := func() {
@@ -2318,20 +2309,39 @@ func (u *UI) optText(p *pal, key, label string, saved func() string, width float
 			commit(v)
 		}
 	}
-	in.OnChange(func() { f.keep = keep })
-	in.OnSubmit(keep)
-	in.OnFocusLeave(func() {
+	change := func() { f.keep = keep }
+	focusLeave := func() {
 		keep()
 		// What was kept, as saved; or, refused, what was saved before.
 		f.text.Set(ui.Untrack(saved))
-	})
+	}
+	var in ui.Element
+	var e ui.Element
+	if o.password {
+		pw := newPasswordInput(f.text, p, passwordInputOpts{
+			key: key, label: label, placeholder: o.placeholder, placeholderFunc: o.hint,
+			onChange: change, onSubmit: keep, onFocusLeave: focusLeave,
+		})
+		in = pw.input
+		e = pw.root.Style(style.Font("SF Mono, Menlo"))
+	} else {
+		ti := ui.TextInput(f.text)
+		if o.hint != nil {
+			ti.Placeholder(o.hint)
+		} else if o.placeholder != "" {
+			ti.Placeholder(o.placeholder)
+		}
+		ti.OnChange(change).OnSubmit(keep)
+		el := ti.Element.OnFocusLeave(focusLeave).Key(key).Label(label)
+		in = el
+		e = ctlField(el, p, ctlM).Style(style.Font("SF Mono, Menlo"))
+	}
 	// The saved value, while the field is not being edited.
 	ui.Watch(saved, func(v, _ string) {
 		if !in.Focused() {
 			f.text.Set(v)
 		}
 	})
-	e := ctlField(in.Key(key).Label(label), p, ctlM).Style(style.Font("SF Mono, Menlo"))
 	if o.off != nil {
 		e.Disabled(o.off)
 	}
@@ -2343,7 +2353,12 @@ func (u *UI) optText(p *pal, key, label string, saved func() string, width float
 			width = max(width*1.6, 180)
 		}
 	case ui.Untrack(onPhone):
-		e.Style(style.Height(phoneTap), style.Padding(0, 12), style.FontSize(phoneTextBody), style.Radius(p.r(radiusCard)))
+		e.Style(style.Padding(0, 12), style.FontSize(phoneTextBody))
+		if o.password {
+			e.Style(style.Height(passwordFieldH), style.Radius(passwordInputRadius(p)))
+		} else {
+			e.Style(style.Height(phoneTap), style.Radius(p.r(radiusCard)))
+		}
 		// One width for every short field, so their left edges line up
 		// down a page; it fits beside the words at 360 wide.
 		if width > 0 {

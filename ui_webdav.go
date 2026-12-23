@@ -29,8 +29,10 @@ func webdavTextInput(p *pal, key, label, placeholder string, f *optField) func()
 // empty keeps the saved one).
 func webdavPassInput(p *pal, key, label, placeholder string, f *optField) func() {
 	return func() {
-		in := ui.TextInput(f.text).Placeholder(placeholder).Password(true).Key(key).Label(label)
-		ctlField(in, p, ctlM).Style(style.Font("SF Mono, Menlo"), style.Width(220))
+		pw := newPasswordInput(f.text, p, passwordInputOpts{
+			key: key, label: label, placeholder: placeholder,
+		})
+		pw.root.Style(style.Font("SF Mono, Menlo"), style.Width(220))
 	}
 }
 

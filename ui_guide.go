@@ -41,9 +41,10 @@ func newGuideUI() guideUI {
 }
 
 // armGuide 在登录/注册成功后调用：进入主控页并开始第一步。
+// 仅 Windows/macOS 原生桌面版显示；网页、手机和其他平台不显示。
 // 已看过（本地或 settings.GuideDone）则什么也不做。
 func (u *UI) armGuide() {
-	if u.sample || u.guide.done.Peek() || u.shownSettings().GuideDone {
+	if u.sample || !guideOnPlatform(nativeGuideOS) || u.guide.done.Peek() || u.shownSettings().GuideDone {
 		return
 	}
 	u.setupLeave()

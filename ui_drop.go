@@ -64,8 +64,12 @@ func (u *UI) dropDialog(p *pal) {
 		dialogBox(panel, p, 380, func() {
 			dialogTitle(p, i18n.T("导入配置备份", "Import a configuration backup"))
 			ui.Text(filepath.Base(path)).Style(s.FontSize(textMeta), s.TextColor(p.mute), s.MaxLines(1), s.Ellipsis("…"))
-			pass := ui.TextInput(d.pass).Password(true).Placeholder(i18n.T("密码，未加密则留空", "Password; empty if none"))
-			ctlField(pass.Label(i18n.T("密码", "Password")).AutoFocus(), p, ctlM)
+			pw := newPasswordInput(d.pass, p, passwordInputOpts{
+				key: "drop-pass", label: i18n.T("密码", "Password"),
+				placeholder: i18n.T("密码，未加密则留空", "Password; empty if none"),
+				autoFocus:   true,
+			})
+			pw.root.Style(s.Width(s.Fill))
 			dialogFoot(func() {
 				button(p, i18n.T("取消", "Cancel"), ctlPlain, ctlM).Key("drop-cancel").OnClick(func() { d.open.Set(false) })
 				button(p, i18n.T("导入", "Import"), ctlPrimary, ctlM).Key("drop-import-go").OnClick(func() {
