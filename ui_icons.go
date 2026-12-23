@@ -18,6 +18,8 @@ var (
 	sortDownIcon = icon(`<path d="M12 5v14"/><path d="M6 13l6 6 6-6"/>`)
 	sortUpIcon   = icon(`<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>`)
 	uploadIcon   = icon(`<path d="M12 15V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>`)
+	eyeIcon      = icon(`<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>`)
+	eyeOffIcon   = icon(`<path d="M3 3l18 18"/><path d="M10.6 5.6A10.6 10.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a18 18 0 0 1-3.1 4"/><path d="M6.2 7.6C3.8 9.2 2.5 12 2.5 12s3.5 6.5 9.5 6.5c1.4 0 2.7-.3 3.9-.8"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>`)
 )
 
 // infoTip is an ⓘ whose tooltip says text, and says it to a screen

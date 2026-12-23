@@ -27,14 +27,16 @@ const (
 type guideUI struct {
 	step   *ui.Signal[int] // 0 隐藏，1 接管，2 更新订阅，3 打开浏览器
 	done   *ui.Signal[bool]
-	takeEl ui.Element // 主控页的“接管”开关
-	subEl  ui.Element // 主控页的“更新订阅”按钮
+	box    *ui.Signal[ui.Rect] // 当前目标控件的窗口坐标，由 OnFrame 跟踪
+	takeEl ui.Element          // 主控页的“接管”开关
+	subEl  ui.Element          // 主控页的“更新订阅”按钮
 }
 
 func newGuideUI() guideUI {
 	return guideUI{
 		step: ui.NewSignal(0),
 		done: ui.NewSignal(false),
+		box:  ui.NewSignal(ui.Rect{}),
 	}
 }
 
@@ -49,7 +51,31 @@ func (u *UI) armGuide() {
 }
 
 func (u *UI) setGuideStep(step int) {
+	if u.guide.step.Peek() != step {
+		u.guide.box.Set(ui.Rect{})
+	}
 	u.guide.step.Set(step)
+}
+
+// guideTrack runs each frame while the guide is up and copies the current
+// target's laid-out box into guide.box. The scrim and the anchored card
+// both subscribe to it, so moving or resizing the window keeps the hole
+// and the card on the control instead of their first-frame position.
+func (u *UI) guideTrack() {
+	step := u.guide.step.Peek()
+	var b ui.Rect
+	switch step {
+	case 1:
+		b = u.guide.takeEl.Bounds()
+	case 2:
+		b = u.guide.subEl.Bounds()
+	}
+	if b.W < 0 || b.H < 0 {
+		b = ui.Rect{}
+	}
+	if u.guide.box.Peek() != b {
+		u.guide.box.Set(b)
+	}
 }
 
 func (u *UI) guideNext() {
@@ -101,8 +127,8 @@ func guideClamp(v, lo, hi float32) float32 {
 	return max(lo, min(hi, v))
 }
 
-// guideOverlay 在 overlay 层里画遮罩和高亮框。边距与点击命中在绘制/命中
-// 阶段即时读取目标布局框，避免在视图构建阶段读到尚未布局的零框。
+// guideOverlay 在 overlay 层里画遮罩和高亮框。高亮框来自 guide.box（由
+// OnFrame 跟踪目标布局），box 变化会让 Dynamic 重建遮罩并重算命中区域。
 func (u *UI) guideOverlay(p *pal, size ui.Reader[ui.Size]) {
 	step := u.guide.step.Get()
 	sz := size.Get()
@@ -110,23 +136,20 @@ func (u *UI) guideOverlay(p *pal, size ui.Reader[ui.Size]) {
 		return
 	}
 
-	target := u.guide.takeEl
-	if step == 2 {
-		target = u.guide.subEl
-	}
 	hasHole := step == 1 || step == 2
 
 	scrim := ui.Box().Key("guide-scrim").Style(
 		style.Position(style.Absolute), style.Left(0), style.Top(0),
 		style.Width(sz.Width), style.Height(sz.Height),
 	)
-	// 目标是当前帧已布局的节点；Guide 覆盖层在布局完成后绘制与命中，
-	// 此时 Bounds 已是最终窗口坐标。
 	holeOf := func(r ui.Rect) (ui.Rect, bool) {
 		if !hasHole {
 			return ui.Rect{}, false
 		}
-		b := target.Bounds()
+		// Read the tracked box at draw/hit-test time. A box change also
+		// repaints the scrim through the Effect below, but its hit testing
+		// reads the latest value even between frames.
+		b := u.guide.box.Peek()
 		if b.W <= 0 || b.H <= 0 {
 			return ui.Rect{}, false
 		}
@@ -161,30 +184,41 @@ func (u *UI) guideOverlay(p *pal, size ui.Reader[ui.Size]) {
 		})
 	}
 	scrim.OnClick(func() {})
+	ui.Effect(func() {
+		_ = u.guide.box.Get()
+		scrim.Repaint()
+	})
 	if step == 3 {
 		cw := min(guideCardW, sz.Width-2*guideMargin)
 		scrim.Style(style.Padding(guideMargin), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			u.guideCard(p, step, cw)
 		})
-	}
-}
-
-// guideAttachedCard 把教程卡片锚定在目标控件旁；layer 在布局完成后自动
-// 跟随目标并避开窗口边缘，因此不需要手动计算控件坐标。
-func (u *UI) guideAttachedCard(p *pal, size ui.Reader[ui.Size]) {
-	step := u.guide.step.Get()
-	if step != 1 && step != 2 {
 		return
 	}
-	target := u.guide.takeEl
-	if step == 2 {
-		target = u.guide.subEl
-	}
-	sz := size.Get()
+	// 第一步/第二步的卡片放在同一个 overlay 层里，位置由 box 信号驱动。
+	// 之前用 AttachTo 独立 layer；目标随布局/缩放移动时 layer 不会自动
+	// 重排，卡片会停在原地甚至盖住高亮控件。
 	cw := min(guideCardW, sz.Width-2*guideMargin)
-	ui.AttachTo(target, ui.Placement{Side: ui.SideBottom, Align: style.Center, Offset: guideGap, EdgeMargin: guideMargin}, func(ui.Element) {
-		u.guideCard(p, step, cw)
-	})
+	card := ui.Box().Key("guide-card").Style(
+		style.Position(style.Absolute),
+		style.Width(cw),
+		style.Left(func() float32 {
+			s := size.Get()
+			b := u.guide.box.Get()
+			w := min(guideCardW, s.Width-2*guideMargin)
+			return guideClamp(b.X+b.W/2-w/2, guideMargin, s.Width-guideMargin-w)
+		}),
+		style.Top(func() float32 {
+			s := size.Get()
+			b := u.guide.box.Get()
+			y := b.Y + b.H + guidePad + guideGap
+			if y+guideCardH > s.Height-guideMargin {
+				y = b.Y - guidePad - guideGap - guideCardH
+			}
+			return max(guideMargin, min(y, s.Height-guideMargin-guideCardH))
+		}),
+	)
+	card.Children(func() { u.guideCard(p, step, cw) })
 }
 
 // guideCard 是教程的白色卡片：步骤、标题、简短说明和跳过/下一步。

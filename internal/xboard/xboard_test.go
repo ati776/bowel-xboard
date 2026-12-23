@@ -177,6 +177,36 @@ func TestStore(t *testing.T) {
 	if _, ok := s.Load(); ok {
 		t.Fatal("account still there after Clear")
 	}
+	// Remembered form is separate from the active account and never stores
+	// a password while saving is switched off.
+	if _, ok := s.LoadLogin(); ok {
+		t.Fatal("empty store has a saved login")
+	}
+	remembered := SavedLogin{PanelURL: "https://p.example", Email: "a@b.c", Password: "pw", Save: true}
+	if err := s.SaveLogin(remembered); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := s.LoadLogin(); !ok || got != remembered {
+		t.Fatalf("LoadLogin = %+v, %v; want %+v", got, ok, remembered)
+	}
+	if err := s.SaveLogin(SavedLogin{PanelURL: "https://p.example", Email: "a@b.c", Password: "pw", Save: false}); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := s.LoadLogin(); !ok || got.Save || got.Password != "" {
+		t.Fatalf("LoadLogin with saving off = %+v, %v", got, ok)
+	}
+	if err := s.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := s.LoadLogin(); !ok || got.Email != "a@b.c" {
+		t.Fatalf("clearing the active account also lost the remembered form: %+v, %v", got, ok)
+	}
+	if err := s.ClearLogin(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.LoadLogin(); ok {
+		t.Fatal("saved login still there after ClearLogin")
+	}
 }
 
 func TestGetSubscribeAccountInfo(t *testing.T) {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -20,7 +21,18 @@ import (
 func directWhenProxyIsDown(proxied *http.Transport) http.RoundTripper {
 	direct := proxied.Clone()
 	direct.Proxy = nil
+	// Cloudflare (and some other large sites) can stall a Go HTTP/2
+	// handshake on networks where HTTP/1.1 over TLS works at once. Our own
+	// API calls are tiny and few, so pin both paths to HTTP/1.1.
+	noHTTP2(proxied)
+	noHTTP2(direct)
 	return &proxyOrDirect{proxied, direct}
+}
+
+func noHTTP2(t *http.Transport) *http.Transport {
+	t.ForceAttemptHTTP2 = false
+	t.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
+	return t
 }
 
 type proxyOrDirect struct{ proxied, direct *http.Transport }

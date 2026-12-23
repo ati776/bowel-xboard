@@ -751,8 +751,10 @@ func (u *UI) window(p *pal) {
 		}
 		u.remoteHint(p)
 		ui.Show(func() bool { return u.guideEligible(size) }, func() {
+			// Track the highlighted control's box every frame while the
+			// guide is up so the mask and card follow layout/resize.
+			ui.OnFrame(func(ui.Frame) bool { u.guideTrack(); return true })
 			ui.Overlay(func() { ui.Dynamic(func() { u.guideOverlay(p, size) }) })
-			ui.Dynamic(func() { u.guideAttachedCard(p, size) })
 		})
 	})
 }

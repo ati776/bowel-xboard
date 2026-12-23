@@ -27,6 +27,15 @@ type xboardUI struct {
 	// panel, email and password are the form's fields, kept across the
 	// first run and the account dialog.
 	panel, email, password *ui.Signal[string]
+	// saveLogin remembers the account and password for the next sign-in.
+	saveLogin *ui.Signal[bool]
+	// showPassword, showRegPassword and showForgetPassword reveal the
+	// password fields while the eye is on.
+	showPassword, showRegPassword, showForgetPassword *ui.Signal[bool]
+	// quip indexes the short proverb or joke shown while a sign-in waits
+	// for a slow subscription fetch; quipGen retires old timers.
+	quip    *ui.Signal[int]
+	quipGen int
 	// mode is the form shown: login, register or forget.
 	mode *ui.Signal[string]
 	// sending is a verification code request running.
@@ -54,28 +63,43 @@ type xboardUI struct {
 
 func newXboardUI(a *App) xboardUI {
 	x := xboardUI{
-		panel:          ui.NewSignal(xboardDefaultPanel),
-		email:          ui.NewSignal(""),
-		password:       ui.NewSignal(""),
-		mode:           ui.NewSignal(xbModeLogin),
-		sending:        ui.NewSignal(false),
-		regEmail:       ui.NewSignal(""),
-		regCode:        ui.NewSignal(""),
-		regPassword:    ui.NewSignal(""),
-		regInvite:      ui.NewSignal(""),
-		forgetEmail:    ui.NewSignal(""),
-		forgetCode:     ui.NewSignal(""),
-		forgetPassword: ui.NewSignal(""),
-		busy:           ui.NewSignal(false),
-		err:            ui.NewSignal(""),
-		manual:         ui.NewSignal(false),
-		dlg:            ui.NewSignal(false),
-		has:            ui.NewSignal(false),
-		acct:           ui.NewSignal(xboard.Account{}),
-		lastErr:        ui.NewSignal(""),
-		relogin:        ui.NewSignal(false),
+		panel:              ui.NewSignal(xboardDefaultPanel),
+		email:              ui.NewSignal(""),
+		password:           ui.NewSignal(""),
+		saveLogin:          ui.NewSignal(true),
+		showPassword:       ui.NewSignal(false),
+		showRegPassword:    ui.NewSignal(false),
+		showForgetPassword: ui.NewSignal(false),
+		quip:               ui.NewSignal(0),
+		mode:               ui.NewSignal(xbModeLogin),
+		sending:            ui.NewSignal(false),
+		regEmail:           ui.NewSignal(""),
+		regCode:            ui.NewSignal(""),
+		regPassword:        ui.NewSignal(""),
+		regInvite:          ui.NewSignal(""),
+		forgetEmail:        ui.NewSignal(""),
+		forgetCode:         ui.NewSignal(""),
+		forgetPassword:     ui.NewSignal(""),
+		busy:               ui.NewSignal(false),
+		err:                ui.NewSignal(""),
+		manual:             ui.NewSignal(false),
+		dlg:                ui.NewSignal(false),
+		has:                ui.NewSignal(false),
+		acct:               ui.NewSignal(xboard.Account{}),
+		lastErr:            ui.NewSignal(""),
+		relogin:            ui.NewSignal(false),
 	}
 	if a != nil {
+		if pref, ok := a.xboardSavedLogin(); ok {
+			x.saveLogin.Set(pref.Save)
+			if pref.Save {
+				if pref.PanelURL != "" {
+					x.panel.Set(pref.PanelURL)
+				}
+				x.email.Set(pref.Email)
+				x.password.Set(pref.Password)
+			}
+		}
 		if acct, ok := a.xboardAccount(); ok {
 			x.fill(acct)
 			x.has.Set(true)
@@ -138,6 +162,7 @@ func (u *UI) xbSetupLogin(p *pal) {
 				u.xbError(p)
 				u.xbFormRow(p, "xb-register-submit", i18n.T("注册并登录", "Create account and sign in"),
 					i18n.T("正在注册…", "Creating account…"), func() { u.xbRegister() })
+				u.xbLoginQuip(p)
 			case xbModeForget:
 				u.xbHeading(p, i18n.T("取回密码", "Forgot password?"))
 				u.xbForgetFields(p, true)
@@ -149,6 +174,7 @@ func (u *UI) xbSetupLogin(p *pal) {
 				u.xbError(p)
 				u.xbFormRow(p, "xb-login", i18n.T("登录并获取订阅", "Sign in"),
 					i18n.T("正在登录…", "Signing in…"), func() { u.xbLogin(true) })
+				u.xbLoginQuip(p)
 			}
 		})
 	})
@@ -221,27 +247,135 @@ func (u *UI) xbSetMode(mode string) {
 		return
 	}
 	u.xb.err.Set("")
+	u.xb.showPassword.Set(false)
+	u.xb.showRegPassword.Set(false)
+	u.xb.showForgetPassword.Set(false)
 	u.xb.mode.Set(mode)
 }
 
-// xbField renders one captioned input.
-func (u *UI) xbInput(p *pal, sig *ui.Signal[string], key, label, placeholder string, secret, focus bool, submit func()) {
+// xbField renders one captioned input. Secret fields get the eye button
+// that reveals what was typed.
+func (u *UI) xbInput(p *pal, sig *ui.Signal[string], key, label, placeholder string, secret bool, show *ui.Signal[bool], focus bool, submit func()) {
 	clear := func() {
 		if u.xb.err.Peek() != "" {
 			u.xb.err.Set("")
 		}
 	}
 	u.xbCaption(p, label)
-	var in ui.Element
 	if secret {
-		in = ui.TextInput(sig).Placeholder(placeholder).Password(true).OnChange(clear).OnSubmit(submit).Key(key).Label(label)
-	} else {
-		in = ui.TextInput(sig).Placeholder(placeholder).OnChange(clear).OnSubmit(submit).Key(key).Label(label)
+		u.xbPasswordField(p, sig, key, label, placeholder, show, focus, clear, submit)
+		return
 	}
+	in := ui.TextInput(sig).Placeholder(placeholder).OnChange(clear).OnSubmit(submit).Key(key).Label(label)
 	if focus {
 		in = in.AutoFocus()
 	}
 	ctlField(in, p, ctlM).Style(style.Width(style.Fill))
+}
+
+// xbPasswordField renders a password input with an eye button after it.
+// show toggles the input's masking without changing the stored value.
+func (u *UI) xbPasswordField(p *pal, sig *ui.Signal[string], key, label, placeholder string, show *ui.Signal[bool], focus bool, clear, submit func()) {
+	in := ui.TextInput(sig).Placeholder(placeholder).Password(func() bool { return !show.Get() }).
+		OnChange(clear).OnSubmit(submit).Key(key).Label(label)
+	if focus {
+		in = in.AutoFocus()
+	}
+	box := ui.Box()
+	box.Children(func() {
+		ctlBareInput(in)
+		ui.DynamicOn(show.Get, func(shown bool) {
+			tip := i18n.T("显示密码", "Show password")
+			glyph := eyeIcon
+			if shown {
+				tip = i18n.T("隐藏密码", "Hide password")
+				glyph = eyeOffIcon
+			}
+			b := ui.ButtonBase().Key(key + "-eye").Label(tip).Tooltip(tip).OnClick(func() { show.Set(!shown) })
+			b.Style(style.Width(28), style.Height(28), style.NoShrink(true), style.Padding(0),
+				style.Radius(p.r(radiusPill)), style.Justify(style.Center), style.Align(style.Center),
+				style.Cursor(style.CursorPointer), style.Background(style.Transparent),
+				style.Hover(style.Background(p.hover)), style.Pressed(style.Background(p.hair2)))
+			b.Children(func() {
+				ui.Icon(glyph).Style(style.Width(18), style.Height(18), style.NoShrink(true), style.TextColor(p.mute)).AccessHidden(true)
+			})
+		})
+	})
+	ctlFieldBox(box, p, ctlM).Style(style.Width(style.Fill))
+}
+
+// xbSaveLoginChanged persists the "save account and password" choice as
+// soon as it is toggled.
+func (u *UI) xbSaveLoginChanged() {
+	if u.app == nil {
+		return
+	}
+	save := u.xb.saveLogin.Peek()
+	panel := u.xbPanel()
+	email := strings.TrimSpace(u.xb.email.Peek())
+	password := u.xb.password.Peek()
+	if !save {
+		password = ""
+	}
+	_ = u.app.xboardRememberLogin(panel, email, password, save)
+}
+
+func (u *UI) xbRememberLogin(panel, email, password string, save bool) {
+	if u.app == nil {
+		return
+	}
+	if !save {
+		password = ""
+	}
+	_ = u.app.xboardRememberLogin(panel, email, password, save)
+}
+
+// xbQuips are short proverbs and jokes shown while a first sign-in waits
+// for a slow subscription fetch. Each entry is Chinese, English.
+var xbQuips = [][2]string{
+	{"慢一点也没关系，路对了就好。", "Slow is fine, as long as the road is right."},
+	{"好事多磨，订阅马上就来。", "Good things take a moment; your subscription is on its way."},
+	{"心急吃不了热豆腐。", "Patience makes the best tofu."},
+	{"为什么程序员分不清万圣节和圣诞节？因为 Oct 31 == Dec 25。", "Why do programmers confuse Halloween and Christmas? Because Oct 31 == Dec 25."},
+	{"别急，服务器正在翻山越岭找你。", "Easy — the server is crossing mountains to reach you."},
+	{"生活就像更新订阅，等一等总会好。", "Life is like fetching a subscription: it gets better if you wait."},
+	{"慢慢来，比较快。", "Slow is smooth, smooth is fast."},
+	{"两个线程走进酒吧……算了，它们还在等锁。", "Two threads walk into a bar... never mind, they're still waiting for the lock."},
+}
+
+func (u *UI) xbStartQuips() {
+	u.xb.quip.Set(0)
+	u.xb.quipGen++
+	gen := u.xb.quipGen
+	var tick func()
+	tick = func() {
+		time.AfterFunc(3200*time.Millisecond, func() {
+			if u.win == nil {
+				return
+			}
+			u.win.Update(func() {
+				if gen != u.xb.quipGen || !u.xb.busy.Peek() {
+					return
+				}
+				u.xb.quip.Update(func(i int) int { return (i + 1) % len(xbQuips) })
+				tick()
+			})
+		})
+	}
+	tick()
+}
+
+func (u *UI) xbLoginQuip(p *pal) {
+	ui.Show(u.xb.busy.Get, func() {
+		ui.Text(func() string {
+			i := u.xb.quip.Get()
+			if i < 0 {
+				i = -i
+			}
+			q := xbQuips[i%len(xbQuips)]
+			return i18n.T(q[0], q[1])
+		}).Key("xb-quip").Style(style.FontSize(textMeta), style.LineHeight(leadText), style.TextColor(p.mute))
+	})
 }
 
 // xbCodeRow renders a verification-code field with its send button.
@@ -297,15 +431,14 @@ func (u *UI) xbFields(p *pal, focus, autoOn bool) {
 		}
 		ctlField(email, p, ctlM).Style(style.Width(style.Fill))
 		u.xbCaption(p, i18n.T("密码", "Password"))
-		password := ui.TextInput(x.password).Placeholder(i18n.T("密码", "Password")).Password(true).OnChange(func() {
+		passwordFocus := focus && strings.TrimSpace(x.email.Peek()) != "" && x.password.Peek() == ""
+		u.xbPasswordField(p, x.password, "xb-password", i18n.T("密码", "Password"), i18n.T("密码", "Password"), x.showPassword, passwordFocus, func() {
 			if x.err.Peek() != "" {
 				x.err.Set("")
 			}
-		}).OnSubmit(submit).Key("xb-password").Label(i18n.T("密码", "Password"))
-		if focus && strings.TrimSpace(x.email.Peek()) != "" && x.password.Peek() == "" {
-			password = password.AutoFocus()
-		}
-		ctlField(password, p, ctlM).Style(style.Width(style.Fill))
+		}, submit)
+		cb := ui.Checkbox(x.saveLogin, i18n.T("保存账号密码", "Save account & password")).Key("xb-save-login").OnChange(u.xbSaveLoginChanged)
+		cb.Style(style.Margin(2, 2, 0, 0))
 		ui.Row().Style(style.Gap(14), style.Align(style.Center), style.Margin(2, 2, 0, 0)).Children(func() {
 			u.xbLink(p, "xb-register", i18n.T("注册账号", "Create an account"), func() { u.xbSetMode(xbModeRegister) })
 			u.xbLink(p, "xb-forget", i18n.T("取回密码", "Forgot password?"), func() { u.xbSetMode(xbModeForget) })
@@ -323,10 +456,10 @@ func (u *UI) xbRegisterFields(p *pal, focus bool) {
 	codeEmpty := strings.TrimSpace(x.regCode.Peek()) == ""
 	passwordEmpty := x.regPassword.Peek() == ""
 	ui.Column().Style(style.Gap(10)).Children(func() {
-		u.xbInput(p, x.regEmail, "xb-reg-email", i18n.T("邮箱", "Email"), i18n.T("name@example.com", "name@example.com"), false, focus && emailEmpty, submit)
+		u.xbInput(p, x.regEmail, "xb-reg-email", i18n.T("邮箱", "Email"), i18n.T("name@example.com", "name@example.com"), false, nil, focus && emailEmpty, submit)
 		u.xbCodeRow(p, x.regCode, x.regEmail, "xb-reg-code", focus && !emailEmpty && codeEmpty, submit)
-		u.xbInput(p, x.regPassword, "xb-reg-password", i18n.T("密码", "Password"), i18n.T("密码", "Password"), true, focus && !emailEmpty && !codeEmpty && passwordEmpty, submit)
-		u.xbInput(p, x.regInvite, "xb-reg-invite", i18n.T("邀请码（选填）", "Invite code (optional)"), i18n.T("邀请码", "Invite code"), false, false, submit)
+		u.xbInput(p, x.regPassword, "xb-reg-password", i18n.T("密码", "Password"), i18n.T("密码", "Password"), true, x.showRegPassword, focus && !emailEmpty && !codeEmpty && passwordEmpty, submit)
+		u.xbInput(p, x.regInvite, "xb-reg-invite", i18n.T("邀请码（选填）", "Invite code (optional)"), i18n.T("邀请码", "Invite code"), false, nil, false, submit)
 		ui.Row().Style(style.Gap(14), style.Align(style.Center), style.Margin(2, 2, 0, 0)).Children(func() {
 			u.xbLink(p, "xb-register-back", i18n.T("返回登录", "Back to sign in"), func() { u.xbSetMode(xbModeLogin) })
 		})
@@ -341,9 +474,9 @@ func (u *UI) xbForgetFields(p *pal, focus bool) {
 	codeEmpty := strings.TrimSpace(x.forgetCode.Peek()) == ""
 	passwordEmpty := x.forgetPassword.Peek() == ""
 	ui.Column().Style(style.Gap(10)).Children(func() {
-		u.xbInput(p, x.forgetEmail, "xb-forget-email", i18n.T("邮箱", "Email"), i18n.T("name@example.com", "name@example.com"), false, focus && emailEmpty, submit)
+		u.xbInput(p, x.forgetEmail, "xb-forget-email", i18n.T("邮箱", "Email"), i18n.T("name@example.com", "name@example.com"), false, nil, focus && emailEmpty, submit)
 		u.xbCodeRow(p, x.forgetCode, x.forgetEmail, "xb-forget-code", focus && !emailEmpty && codeEmpty, submit)
-		u.xbInput(p, x.forgetPassword, "xb-forget-password", i18n.T("新密码", "New password"), i18n.T("密码", "Password"), true, focus && !emailEmpty && !codeEmpty && passwordEmpty, submit)
+		u.xbInput(p, x.forgetPassword, "xb-forget-password", i18n.T("新密码", "New password"), i18n.T("密码", "Password"), true, x.showForgetPassword, focus && !emailEmpty && !codeEmpty && passwordEmpty, submit)
 		ui.Row().Style(style.Gap(14), style.Align(style.Center), style.Margin(2, 2, 0, 0)).Children(func() {
 			u.xbLink(p, "xb-forget-back", i18n.T("返回登录", "Back to sign in"), func() { u.xbSetMode(xbModeLogin) })
 		})
@@ -439,6 +572,7 @@ func (u *UI) xbRegister() {
 	}
 	u.xb.err.Set("")
 	u.xb.busy.Set(true)
+	u.xbStartQuips()
 	autoOn := !u.xb.dlg.Peek()
 	go func() {
 		ctx, cancel := context.WithTimeout(bg(), 60*time.Second)
@@ -458,6 +592,9 @@ func (u *UI) xbRegister() {
 				return
 			}
 			u.xbApplyAccount(acct)
+			u.xbRememberLogin(acct.PanelURL, acct.Email, password, u.xb.saveLogin.Peek())
+			u.xb.showPassword.Set(false)
+			u.xb.showRegPassword.Set(false)
 			u.xb.lastErr.Set("")
 			u.xb.mode.Set(xbModeLogin)
 			u.xb.regPassword.Set("")
@@ -519,6 +656,8 @@ func (u *UI) xbResetPassword() {
 			}
 			u.xb.email.Set(email)
 			u.xb.password.Set(password)
+			u.xbRememberLogin(panel, email, password, u.xb.saveLogin.Peek())
+			u.xb.showForgetPassword.Set(false)
 			u.xb.mode.Set(xbModeLogin)
 			u.xb.forgetCode.Set("")
 			u.xb.forgetPassword.Set("")
@@ -550,6 +689,7 @@ func (u *UI) xbLogin(autoOn bool) {
 	}
 	u.xb.err.Set("")
 	u.xb.busy.Set(true)
+	u.xbStartQuips()
 	go func() {
 		ctx, cancel := context.WithTimeout(bg(), 45*time.Second)
 		defer cancel()
@@ -564,6 +704,8 @@ func (u *UI) xbLogin(autoOn bool) {
 				return
 			}
 			u.xbApplyAccount(acct)
+			u.xbRememberLogin(acct.PanelURL, acct.Email, password, u.xb.saveLogin.Peek())
+			u.xb.showPassword.Set(false)
 			u.xb.lastErr.Set("")
 			u.xb.mode.Set(xbModeLogin)
 			if autoOn {
@@ -635,6 +777,23 @@ func (u *UI) xbSignedOut() {
 	u.xb.has.Set(false)
 	u.xb.acct.Set(xboard.Account{})
 	u.xb.password.Set("")
+	u.xb.showPassword.Set(false)
+	u.xb.showRegPassword.Set(false)
+	u.xb.showForgetPassword.Set(false)
+	if u.app != nil {
+		if pref, ok := u.app.xboardSavedLogin(); ok {
+			u.xb.saveLogin.Set(pref.Save)
+			if pref.Save {
+				if pref.PanelURL != "" {
+					u.xb.panel.Set(pref.PanelURL)
+				}
+				if pref.Email != "" {
+					u.xb.email.Set(pref.Email)
+				}
+				u.xb.password.Set(pref.Password)
+			}
+		}
+	}
 	u.xb.lastErr.Set("")
 	u.xb.mode.Set(xbModeLogin)
 	u.xb.manual.Set(false)
@@ -753,6 +912,7 @@ func (u *UI) xbDialogLogin(p *pal) {
 			u.xbError(p)
 			u.xbDialogFoot(p, "xb-dialog-register", i18n.T("注册并登录", "Create account and sign in"),
 				i18n.T("正在注册…", "Creating account…"), func() { u.xbRegister() })
+			u.xbLoginQuip(p)
 		case xbModeForget:
 			dialogTitle(p, i18n.T("取回密码", "Forgot password?"))
 			u.xbForgetFields(p, false)
@@ -767,6 +927,7 @@ func (u *UI) xbDialogLogin(p *pal) {
 			u.xbError(p)
 			u.xbDialogFoot(p, "xb-dialog-login", i18n.T("登录并导入", "Sign in"),
 				i18n.T("正在登录…", "Signing in…"), func() { u.xbLogin(false) })
+			u.xbLoginQuip(p)
 		}
 	})
 }

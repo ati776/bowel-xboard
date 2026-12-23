@@ -516,11 +516,22 @@ func resolve(base, sub string) (string, error) {
 	return u.String(), nil
 }
 
+// SavedLogin is the sign-in form's remembered account. It is kept apart
+// from Account so signing out removes the active login and its provider
+// without forgetting what the user asked the sign-in page to remember.
+type SavedLogin struct {
+	PanelURL string `json:"panel_url,omitempty"`
+	Email    string `json:"email,omitempty"`
+	Password string `json:"password,omitempty"`
+	Save     bool   `json:"save"`
+}
+
 // Store keeps the account in <data dir>/xboard.json, readable by its owner
 // only. It is outside settings.json, so exports and backups do not carry it.
 type Store struct {
-	path string
-	mu   sync.Mutex
+	path      string
+	loginPath string
+	mu        sync.Mutex
 }
 
 // Open returns the account store in dir. A missing file is an empty store.
@@ -528,7 +539,7 @@ func Open(dir string) (*Store, error) {
 	if dir == "" {
 		return nil, errors.New("xboard: empty data directory")
 	}
-	return &Store{path: filepath.Join(dir, "xboard.json")}, nil
+	return &Store{path: filepath.Join(dir, "xboard.json"), loginPath: filepath.Join(dir, "xboard-login.json")}, nil
 }
 
 // Path is where the account is kept.
@@ -577,6 +588,60 @@ func (s *Store) Clear() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	err := os.Remove(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// LoadLogin returns the remembered sign-in form, if there is one.
+func (s *Store) LoadLogin() (SavedLogin, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var l SavedLogin
+	b, err := os.ReadFile(s.loginPath)
+	if err != nil || json.Unmarshal(b, &l) != nil {
+		return SavedLogin{}, false
+	}
+	if !l.Save {
+		l.Password = ""
+	}
+	return l, true
+}
+
+// SaveLogin remembers the sign-in form (or just that saving is off). The
+// password is never written when Save is false, and the file stays private
+// to its owner.
+func (s *Store) SaveLogin(l SavedLogin) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !l.Save {
+		l.Password = ""
+	}
+	if err := os.MkdirAll(filepath.Dir(s.loginPath), 0o700); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(l, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := s.loginPath + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, s.loginPath); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	_ = os.Chmod(s.loginPath, 0o600)
+	return nil
+}
+
+// ClearLogin forgets the remembered sign-in form.
+func (s *Store) ClearLogin() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err := os.Remove(s.loginPath)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}

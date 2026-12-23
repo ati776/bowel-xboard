@@ -31,6 +31,24 @@ func (a *App) xboardAccount() (xboard.Account, bool) {
 	return a.xb.Load()
 }
 
+// xboardSavedLogin is the sign-in form's remembered account, if any.
+func (a *App) xboardSavedLogin() (xboard.SavedLogin, bool) {
+	if a.xb == nil {
+		return xboard.SavedLogin{}, false
+	}
+	return a.xb.LoadLogin()
+}
+
+// xboardRememberLogin persists the sign-in form. When save is false the
+// password is not written at all; the answer itself is kept so the check
+// box stays off across sign-outs and starts.
+func (a *App) xboardRememberLogin(panel, email, password string, save bool) error {
+	if a.xb == nil {
+		return nil
+	}
+	return a.xb.SaveLogin(xboard.SavedLogin{PanelURL: panel, Email: email, Password: password, Save: save})
+}
+
 // xboardLastErr is why the last login or refresh failed, "" for none.
 func (a *App) xboardLastErr() string {
 	if v := a.xbErr.Load(); v != nil {

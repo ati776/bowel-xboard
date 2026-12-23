@@ -117,3 +117,49 @@ func TestGuideRespectsGuideDone(t *testing.T) {
 		t.Fatalf("guide armed although GuideDone is set")
 	}
 }
+
+// 窗口缩放后，引导高亮框必须跟到新的目标位置，不能停在首帧坐标。
+func TestGuideTracksResize(t *testing.T) {
+	u := fixtureUI()
+	u.editSnap(func(s *Snapshot) {
+		s.Takeover.On = false
+		s.Settings.GuideDone = false
+	})
+	u.armGuide()
+	tt := ui.NewTester(u.view, 1060, 760)
+	tt.Advance(time.Second)
+	tt.Resize(1280, 860)
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	tt.Frame()
+	b, want := u.guide.box.Peek(), u.guide.takeEl.Bounds()
+	if want.W <= 0 || want.H <= 0 {
+		t.Fatalf("takeover bounds = %v", want)
+	}
+	if absF(b.X-want.X) > .5 || absF(b.Y-want.Y) > .5 || absF(b.W-want.W) > .5 || absF(b.H-want.H) > .5 {
+		t.Fatalf("guide box after resize = %v, want target %v", b, want)
+	}
+	// The highlighted switch remains reachable after the resize.
+	if err := tt.Click("接管"); err != nil {
+		t.Fatalf("highlighted takeover switch after resize: %v", err)
+	}
+	if err := tt.Click("下一步"); err != nil {
+		t.Fatalf("next after resize: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	b, want = u.guide.box.Peek(), u.guide.subEl.Bounds()
+	if want.W <= 0 || want.H <= 0 {
+		t.Fatalf("update subscription bounds = %v", want)
+	}
+	if absF(b.X-want.X) > .5 || absF(b.Y-want.Y) > .5 || absF(b.W-want.W) > .5 || absF(b.H-want.H) > .5 {
+		t.Fatalf("guide step 2 box = %v, want target %v", b, want)
+	}
+}
+
+func absF(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}

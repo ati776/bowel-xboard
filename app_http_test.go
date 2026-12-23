@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/tls"
 	"io"
 	"net"
 	"net/http"
@@ -99,5 +100,29 @@ func TestDownloadStaysWithAProxyThatAnswers(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusBadGateway || direct.Load() != 0 {
 		t.Errorf("status %d, %d direct requests: the proxy's answer should stand", resp.StatusCode, direct.Load())
+	}
+}
+
+// A server that offers HTTP/2 must still be reached over HTTP/1.1: HTTP/2
+// through some proxies and networks stalls before auth can even start.
+func TestDownloadUsesHTTP11(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor != 1 {
+			t.Errorf("proto = %s, want HTTP/1.1", r.Proto)
+		}
+		_, _ = io.WriteString(w, "ok")
+	}))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+	tr := directWhenProxyIsDown(&http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}})
+	client := &http.Client{Transport: tr}
+	resp, err := client.Get(srv.URL + "/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.ProtoMajor != 1 {
+		t.Fatalf("response proto = %s, want HTTP/1.1", resp.Proto)
 	}
 }
