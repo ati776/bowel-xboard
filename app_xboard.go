@@ -180,7 +180,7 @@ func (a *App) xboardApply(ctx context.Context, acct xboard.Account, addIfMissing
 				if err := a.setProviderSource(ctx, acct.ProviderID, acct.SubscribeURL); err != nil {
 					return "", err
 				}
-			} else if _, diff, err := a.providers.UpdateChanged(ctx, a.http, acct.ProviderID); err != nil {
+			} else if _, diff, err := a.providers.UpdateChanged(ctx, a.subClient(), acct.ProviderID); err != nil {
 				return "", err
 			} else if diff {
 				if err := a.applyConfig(); err != nil {
@@ -266,7 +266,7 @@ func (a *App) refreshSubscriptions(ctx context.Context) (bool, error) {
 		if p.Kind != provider.Subscription || !p.Enabled || p.ID == xboardID {
 			continue
 		}
-		_, diff, err := a.providers.UpdateChanged(ctx, a.http, p.ID)
+		_, diff, err := a.providers.UpdateChanged(ctx, a.subClient(), p.ID)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -360,7 +360,7 @@ func (a *App) xboardSyncOnStart() {
 			continue
 		}
 		updated++
-		if _, diff, err := a.providers.UpdateChanged(ctx, a.http, p.ID); err != nil {
+		if _, diff, err := a.providers.UpdateChanged(ctx, a.subClient(), p.ID); err != nil {
 			log.Printf("subscription %s: %v", p.Name, err)
 		} else {
 			changed = changed || diff
