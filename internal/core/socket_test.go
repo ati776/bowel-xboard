@@ -3,7 +3,9 @@ package core
 import (
 	"net"
 	"os"
+	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -17,16 +19,23 @@ const iosCoreDir = "/private/var/mobile/Containers/Shared/AppGroup/0F9A2C4E-7B1D
 // under the 103 bytes a unix socket's path may have on Darwin (sun_path is
 // 104 with its NUL). "mihomo.sock" there is 100, at the limit New keeps.
 func TestControllerSocketFitsTheAppGroup(t *testing.T) {
-	path, unix := controllerSocket(iosCoreDir, "ios")
+	sock, unix := controllerSocket(iosCoreDir, "ios")
 	if !unix {
 		t.Fatalf("the controller in %s is not a unix socket", iosCoreDir)
 	}
-	if filepath.Dir(path) != iosCoreDir {
-		t.Errorf("the socket %s is not in the core's folder, which the tunnel shares", path)
+	if path.Dir(sock) != iosCoreDir {
+		t.Errorf("the socket %s is not in the core's folder, which the tunnel shares", sock)
 	}
 	const sunPath, margin = 103, 6
-	if len(path) > sunPath-margin {
-		t.Errorf("the socket's path is %d bytes, over %d: %s", len(path), sunPath-margin, path)
+	if len(sock) > sunPath-margin {
+		t.Errorf("the socket's path is %d bytes, over %d: %s", len(sock), sunPath-margin, sock)
+	}
+
+	// The bind below is a Darwin path-length check; Windows hosts cannot
+	// create a stand-in with the same path semantics, so only the path
+	// arithmetic above applies there.
+	if runtime.GOOS == "windows" {
+		return
 	}
 
 	// A path of that length binds here: the same limit, Darwin's.
@@ -35,18 +44,18 @@ func TestControllerSocketFitsTheAppGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(base) })
-	name := filepath.Base(path)
-	dir := filepath.Join(base, strings.Repeat("d", len(path)-len(base)-len(name)-2))
+	name := filepath.Base(sock)
+	dir := filepath.Join(base, strings.Repeat("d", len(sock)-len(base)-len(name)-2))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	sock := filepath.Join(dir, name)
-	if len(sock) != len(path) {
-		t.Fatalf("the stand-in is %d bytes, the real one %d", len(sock), len(path))
+	bound := filepath.Join(dir, name)
+	if len(bound) != len(sock) {
+		t.Fatalf("the stand-in is %d bytes, the real one %d", len(bound), len(sock))
 	}
-	l, err := net.Listen("unix", sock)
+	l, err := net.Listen("unix", bound)
 	if err != nil {
-		t.Fatalf("a socket at a path of %d bytes: %v", len(sock), err)
+		t.Fatalf("a socket at a path of %d bytes: %v", len(bound), err)
 	}
 	l.Close()
 }

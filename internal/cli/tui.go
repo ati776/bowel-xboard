@@ -417,7 +417,7 @@ func (t *tui) editSetting() {
 		}
 		// Letting agents do more: the policy's name typed, as the command
 		// line asks (confirmPolicy).
-		t.input = &prompt{label: fmt.Sprintf(i18n.T("%s。输入 %s 确认", "%s. Type %s to confirm"), policyMeans(val), val), submit: func(s string) {
+		t.input = &prompt{label: fmt.Sprintf(i18n.T("agent 修改 大水牛Pro 将不再询问你。输入 %s 确认", "Agents will change 大水牛Pro without asking you. Type %s to confirm"), val), submit: func(s string) {
 			if strings.EqualFold(strings.TrimSpace(s), val) {
 				sendAs(val, true)
 			} else {

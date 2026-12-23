@@ -71,7 +71,7 @@ func managerOn(t *testing.T, srv *httptest.Server) *Manager {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.socket, m.tcpAddr, m.secret = "", strings.TrimPrefix(srv.URL, "http://"), ""
+	m.pipe, m.socket, m.tcpAddr, m.secret = "", "", strings.TrimPrefix(srv.URL, "http://"), ""
 	m.Spawn = func(string) (Process, error) { return &waiting{done: make(chan struct{})}, nil }
 	return m
 }

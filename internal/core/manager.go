@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -246,7 +247,15 @@ func controllerSocket(dir, goos string) (string, bool) {
 	if goos == "ios" {
 		name = "c.sock"
 	}
-	socket := filepath.Join(dir, name)
+	// The socket lives on the core's system, not on the one running this
+	// code: a POSIX path must not be joined with Windows separators when
+	// tests or cross-target checks are run on Windows.
+	var socket string
+	if goos == "windows" {
+		socket = filepath.Join(dir, name)
+	} else {
+		socket = path.Join(dir, name)
+	}
 	return socket, goos != "windows" && len(socket) <= 100
 }
 

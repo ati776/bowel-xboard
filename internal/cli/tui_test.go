@@ -214,7 +214,7 @@ func TestTUIPages(t *testing.T) {
 		t.Errorf("the name in true color: %q", h)
 	}
 	ui.set.Settings["accent"] = json.RawMessage(`"ink"`)
-	if h := ui.view()[0]; !strings.Contains(h, "\x1b[1mBowel\x1b[0m") {
+	if h := ui.view()[0]; !strings.Contains(h, "\x1b[1m大水牛Pro\x1b[0m") {
 		t.Errorf("the name without a theme color: %q", h)
 	}
 	if s := text(ui); !strings.Contains(s, "\x1b[33m● Node down") || !strings.Contains(s, "\x1b[1m▌\x1b[0m\x1b[7m●") ||
@@ -249,7 +249,7 @@ func TestTUISettingTextsCoverEditableSettings(t *testing.T) {
 	// the tool and cannot import the app package.
 	notEditable := map[string]bool{
 		"mcpPolicy": true, "rules": true, "mode": true, "systemProxy": true,
-		"tun": true, "paused": true, "importedRouting": true, "geoAutoUpdateDone": true,
+		"tun": true, "paused": true, "importedRouting": true, "geoAutoUpdateDone": true, "guideDone": true,
 	}
 	want := map[string]bool{}
 	for _, key := range keys {
