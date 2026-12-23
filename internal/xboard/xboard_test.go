@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -269,5 +270,45 @@ func TestAccountInfoUsernamePrecedence(t *testing.T) {
 	info := accountInfoFrom(json.RawMessage(`{"username":"大水牛","name":"Fallback","email":"a@b.c","u":"100","d":20,"transfer_enable":"500"}`))
 	if info == nil || info.Username != "大水牛" || info.Upload != 100 || info.Download != 20 || info.TransferEnable != 500 {
 		t.Fatalf("info = %+v", info)
+	}
+}
+
+// A mobile carrier can close the first connection (or Go can reuse a dead
+// keep-alive) while the login POST is in flight. SignIn should retry once
+// on a fresh connection instead of failing with EOF.
+func TestSignInRetriesOnceAfterEOF(t *testing.T) {
+	var logins atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/passport/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		if logins.Add(1) == 1 {
+			h, ok := w.(http.Hijacker)
+			if !ok {
+				t.Error("server does not support hijacking")
+				return
+			}
+			conn, _, err := h.Hijack()
+			if err != nil {
+				t.Errorf("hijack: %v", err)
+				return
+			}
+			_ = conn.Close()
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"auth_data":"Bearer retry-token"},"message":""}`))
+	})
+	mux.HandleFunc("/api/v1/user/getSubscribe", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer retry-token" {
+			t.Errorf("Authorization = %q", r.Header.Get("Authorization"))
+		}
+		_, _ = w.Write([]byte(`{"data":{"subscribe_url":"https://sub.example/sub"}}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	acct, err := SignIn(context.Background(), srv.Client(), srv.URL, "a@b.c", "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if logins.Load() != 2 || acct.Token != "Bearer retry-token" {
+		t.Fatalf("logins = %d, account = %+v", logins.Load(), acct)
 	}
 }

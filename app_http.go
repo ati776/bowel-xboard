@@ -19,6 +19,9 @@ import (
 // on it, and bowel cannot take that app's place before its subscription
 // has come down. A proxy that answers decides, whatever it answers.
 func directWhenProxyIsDown(proxied *http.Transport) http.RoundTripper {
+	// Work on copies: the shared netproxy transport must not be changed for
+	// other clients in the process.
+	proxied = proxied.Clone()
 	direct := proxied.Clone()
 	direct.Proxy = nil
 	// Cloudflare (and some other large sites) can stall a Go HTTP/2
@@ -32,6 +35,17 @@ func directWhenProxyIsDown(proxied *http.Transport) http.RoundTripper {
 func noHTTP2(t *http.Transport) *http.Transport {
 	t.ForceAttemptHTTP2 = false
 	t.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
+	// With TLSNextProto set, Go no longer adds ALPN to the ClientHello.
+	// Some mobile carriers and Cloudflare edges close such a TLS
+	// connection before answering, which surfaces as a bare "EOF".
+	// Advertise HTTP/1.1 explicitly so the handshake still looks like a
+	// normal HTTP/1.1 client.
+	cfg := &tls.Config{}
+	if t.TLSClientConfig != nil {
+		cfg = t.TLSClientConfig.Clone()
+	}
+	cfg.NextProtos = []string{"http/1.1"}
+	t.TLSClientConfig = cfg
 	return t
 }
 

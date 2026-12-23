@@ -96,6 +96,19 @@ func NormalizePanel(s string) (string, error) {
 	return strings.TrimRight(u.String(), "/"), nil
 }
 
+func retryableLoginError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "connection reset by peer") ||
+		strings.Contains(msg, "broken pipe") ||
+		strings.Contains(msg, "use of closed network connection")
+}
+
 // Login signs in and returns the API token (Sanctum bearer token).
 func Login(ctx context.Context, client *http.Client, panel, email, password string) (string, error) {
 	base, err := NormalizePanel(panel)
@@ -113,7 +126,17 @@ func Login(ctx context.Context, client *http.Client, panel, email, password stri
 	if err != nil {
 		return "", err
 	}
-	env, status, err := call(ctx, client, http.MethodPost, base+"/api/v1/passport/auth/login", "", bytes.NewReader(body), "application/json")
+	var env envelope
+	var status int
+	for attempt := 0; ; attempt++ {
+		env, status, err = call(ctx, client, http.MethodPost, base+"/api/v1/passport/auth/login", "", bytes.NewReader(body), "application/json")
+		if err == nil || attempt > 0 || !retryableLoginError(err) || ctx.Err() != nil {
+			break
+		}
+		// A dropped keep-alive connection or a carrier closing the first
+		// TLS connection shows up as a bare EOF. One fresh attempt is safe
+		// for login and recovers without asking the user to tap again.
+	}
 	if err != nil {
 		return "", err
 	}

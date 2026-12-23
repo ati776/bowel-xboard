@@ -110,9 +110,15 @@ func TestDownloadUsesHTTP11(t *testing.T) {
 		if r.ProtoMajor != 1 {
 			t.Errorf("proto = %s, want HTTP/1.1", r.Proto)
 		}
+		if r.TLS == nil || r.TLS.NegotiatedProtocol != "http/1.1" {
+			t.Errorf("ALPN = %q, want http/1.1", r.TLS.NegotiatedProtocol)
+		}
 		_, _ = io.WriteString(w, "ok")
 	}))
 	srv.EnableHTTP2 = true
+	// httptest otherwise offers only h2 when HTTP/2 is enabled; a real
+	// HTTPS server offers both, letting our HTTP/1.1-only ALPN be picked.
+	srv.TLS = &tls.Config{NextProtos: []string{"h2", "http/1.1"}}
 	srv.StartTLS()
 	defer srv.Close()
 	tr := directWhenProxyIsDown(&http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}})
@@ -124,5 +130,17 @@ func TestDownloadUsesHTTP11(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.ProtoMajor != 1 {
 		t.Fatalf("response proto = %s, want HTTP/1.1", resp.Proto)
+	}
+}
+
+// directWhenProxyIsDown must not mutate the shared transport it is given.
+func TestNoHTTP2LeavesSharedTransportAlone(t *testing.T) {
+	base := &http.Transport{ForceAttemptHTTP2: true}
+	directWhenProxyIsDown(base)
+	if !base.ForceAttemptHTTP2 {
+		t.Fatal("shared transport had HTTP/2 disabled")
+	}
+	if base.TLSClientConfig != nil && len(base.TLSClientConfig.NextProtos) == 1 && base.TLSClientConfig.NextProtos[0] == "http/1.1" {
+		t.Fatal("shared transport was pinned to HTTP/1.1 ALPN")
 	}
 }
