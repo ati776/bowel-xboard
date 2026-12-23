@@ -239,9 +239,39 @@ func (u *UI) accountCardPhone(p *pal) {
 	})
 }
 
+// accountSubscriptionVersionText is the subscription's own update date as
+// the account card shows it; no date yet reads as a dash.
+func accountSubscriptionVersionText(date string) string {
+	if strings.TrimSpace(date) == "" {
+		date = "—"
+	}
+	return fmt.Sprintf(i18n.T("订阅版本：%s", "Subscription version: %s"), date)
+}
+
 // accountActions are the account's ways out: sign out back to the login
-// screen, and on desktop hide the main window into the tray.
+// screen, and on desktop hide the main window into the tray. On a phone,
+// the row also shows the subscription's update date and its update button.
 func (u *UI) accountActions(p *pal, phone bool) {
+	if phone && !desktopServices() {
+		ui.Row().Key("account-actions").Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Text(func() string {
+				return accountSubscriptionVersionText(u.snap.Get().SubscriptionDate)
+			}).Key("account-sub-version").Style(style.FontSize(phoneTextLabel), style.TextColor(p.mute), style.Grow(1), style.Basis(0), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+			updLabel := func() string {
+				if u.subUpd.Get() {
+					return i18n.T("更新中…", "Updating…")
+				}
+				return i18n.T("更新订阅", "Update subscription")
+			}
+			upd := phoneBtnSmallOf(p, updLabel, u.subUpd.Get, 10)
+			upd.Key("account-sub-update").OnClick(u.updateSubscription)
+			logout := phoneBtnSmallOf(p, func() string { return i18n.T("退出登录", "Sign out") }, nil, 10)
+			logout.Key("account-logout").OnClick(func() {
+				u.xbLogout()
+			})
+		})
+		return
+	}
 	rowStyle := []style.Attr{style.Gap(space2), style.Align(style.Center)}
 	if phone {
 		rowStyle = append(rowStyle, style.Justify(style.End))

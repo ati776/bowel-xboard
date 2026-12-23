@@ -73,8 +73,17 @@ func phoneBtn(p *pal, label string, primary bool) ui.Element {
 // phoneBtnSmall 是放在一行里的次要按钮：34 高、描边，不和这一行的主角
 // 抢眼（首页出口那一行上的「换节点」）。按下时面变深。
 func phoneBtnSmall(p *pal, label string) ui.Element {
+	return phoneBtnSmallOf(p, func() string { return label }, nil, 12)
+}
+
+// phoneBtnSmallOf is phoneBtnSmall with a reactive label, an optional busy
+// state, and its horizontal padding given for tight rows.
+func phoneBtnSmallOf(p *pal, label func() string, busy func() bool, padX float32) ui.Element {
 	rad := p.r(10)
-	b := ui.ButtonBase().Style(style.Direction(style.Horizontal), style.Padding(0, 12), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Label(label)
+	b := ui.ButtonBase().Style(style.Direction(style.Horizontal), style.Padding(0, padX), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Label(label)
+	if busy != nil {
+		b.Disabled(busy).Busy(busy)
+	}
 	// touchFace's face, with the press in its fill: the face is drawn, so
 	// the press is followed by hand.
 	down := ui.NewSignal(false)
@@ -90,12 +99,12 @@ func phoneBtnSmall(p *pal, label string) ui.Element {
 	})
 	repaintOn(b, down.Get)
 	size := float32(phoneTextMeta)
-	if (p.caps || p.mono()) && latin(label) {
+	if (p.caps || p.mono()) && latin(label()) {
 		size = phoneTextLabel
 	}
 	return b.Children(func() {
 		adorn(p, "round-button", rad)
-		p.word(label).Style(style.FontSize(size), style.FontWeight(600), style.TextColor(p.ink), style.NoWrap(true))
+		p.wordOf(label).Style(style.FontSize(size), style.FontWeight(600), style.TextColor(p.ink), style.NoWrap(true))
 	})
 }
 

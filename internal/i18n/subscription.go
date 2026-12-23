@@ -21,6 +21,7 @@ var jaSubscription = map[string]string{
 	"更新中…":      "更新中…",
 	"无更新":       "更新なし",
 	"订阅日期：%s":   "サブスクリプション更新日：%s",
+	"订阅版本：%s":   "サブスクリプションバージョン：%s",
 }
 
 var hantSubscription = map[string]string{
@@ -29,4 +30,5 @@ var hantSubscription = map[string]string{
 	"更新中…":      "更新中…",
 	"无更新":       "無更新",
 	"订阅日期：%s":   "訂閱日期：%s",
+	"订阅版本：%s":   "訂閱版本：%s",
 }

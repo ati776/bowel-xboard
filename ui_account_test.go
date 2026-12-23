@@ -63,6 +63,58 @@ func TestAccountCardPhone(t *testing.T) {
 	noUntracked(t, tt)
 }
 
+// TestAccountCardPhoneSubscription: on a phone the action row carries the
+// subscription version on the left and 更新订阅 before 退出登录, all on one
+// line and without showing the raw 更新日期 entry.
+func TestAccountCardPhoneSubscription(t *testing.T) {
+	was := onMobile
+	onMobile = true
+	defer func() { onMobile = was }()
+	u := accountCardSnap(t)
+	u.editSnap(func(s *Snapshot) { s.SubscriptionDate = "2026年12月21日" })
+	tt := ui.NewTester(u.view, 360, 844)
+	defer tt.Close()
+	phoneSettle(tt)
+	shot(t, tt, "account-card-phone-subscription")
+	for _, want := range []string{"订阅版本：2026年12月21日", "更新订阅", "退出登录"} {
+		if !hasTextPart(tt, want) {
+			t.Errorf("phone account card lacks %q: %q", want, tt.Texts())
+		}
+	}
+	if hasTextPart(tt, "更新日期") {
+		t.Errorf("phone account card shows the raw update-date entry: %q", tt.Texts())
+	}
+	ver, okv := tt.Find("订阅版本：2026年12月21日")
+	upd, oku := tt.Find("更新订阅")
+	out, oko := tt.Find("退出登录")
+	if !okv || !oku || !oko {
+		t.Fatalf("phone action row parts: version=%v update=%v logout=%v", okv, oku, oko)
+	}
+	if ver.X+ver.W > upd.X+0.5 || upd.X+upd.W > out.X+0.5 {
+		t.Errorf("phone action row overlaps: version %v update %v logout %v", ver, upd, out)
+	}
+	if out.X+out.W > 360 {
+		t.Errorf("phone logout runs past the screen: %v", out)
+	}
+	if err := tt.Click("更新订阅"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText("更新中…") {
+		t.Error("phone update button stuck updating")
+	}
+	noUntracked(t, tt)
+}
+
+func TestAccountSubscriptionVersionText(t *testing.T) {
+	if got := accountSubscriptionVersionText(""); got != "订阅版本：—" {
+		t.Errorf("empty version = %q", got)
+	}
+	if got := accountSubscriptionVersionText("2026年12月21日"); got != "订阅版本：2026年12月21日" {
+		t.Errorf("version = %q", got)
+	}
+}
+
 func TestAccountCardHiddenWhenSignedOut(t *testing.T) {
 	u := fixtureUI()
 	tt := boardTester(u, 1060, 760)

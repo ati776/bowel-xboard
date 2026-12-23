@@ -980,10 +980,13 @@ func (u *UI) updateSubscription() {
 				u.toasts.Update(func(m []string) []string { return append(m, err.Error()) })
 				return
 			}
+			msg := i18n.T("无更新", "No update")
 			if changed {
-				u.subMsg.Set(i18n.T("已更新", "Updated"))
-			} else {
-				u.subMsg.Set(i18n.T("无更新", "No update"))
+				msg = i18n.T("已更新", "Updated")
+			}
+			u.subMsg.Set(msg)
+			if !desktopServices() {
+				u.toasts.Update(func(m []string) []string { return append(m, msg) })
 			}
 		}
 		if u.win != nil {
