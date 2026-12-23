@@ -145,7 +145,7 @@ func (u *UI) xbSetupLogin(p *pal) {
 				u.xbFormRow(p, "xb-forget-submit", i18n.T("重置密码", "Reset password"),
 					i18n.T("正在重置…", "Resetting…"), func() { u.xbResetPassword() })
 			default:
-				u.xbFields(p, true)
+				u.xbFields(p, true, true)
 				u.xbError(p)
 				u.xbFormRow(p, "xb-login", i18n.T("登录并获取订阅", "Sign in"),
 					i18n.T("正在登录…", "Signing in…"), func() { u.xbLogin(true) })
@@ -282,9 +282,9 @@ func (u *UI) xbSendButton(p *pal, email *ui.Signal[string], key string) {
 
 // xbFields is the account and password fields of an Xboard sign-in.
 // focus puts the cursor in the first empty one.
-func (u *UI) xbFields(p *pal, focus bool) {
+func (u *UI) xbFields(p *pal, focus, autoOn bool) {
 	x := &u.xb
-	submit := func() { u.xbLogin(true) }
+	submit := func() { u.xbLogin(autoOn) }
 	ui.Column().Style(style.Gap(10)).Children(func() {
 		u.xbCaption(p, i18n.T("账号", "Account"))
 		email := ui.TextInput(x.email).Placeholder(i18n.T("邮箱或用户名", "Email or username")).OnChange(func() {
@@ -410,7 +410,7 @@ func (u *UI) xbSendCode(email *ui.Signal[string]) {
 }
 
 // xbRegister creates an account with the registration form, signs it in and
-// imports the subscription, turning takeover on like a first-run sign-in.
+// imports the subscription, then starts the first-login guide.
 func (u *UI) xbRegister() {
 	if u.app == nil || u.xb.busy.Peek() {
 		return
@@ -445,12 +445,8 @@ func (u *UI) xbRegister() {
 		defer cancel()
 		err := xboard.Register(ctx, u.app.http, panel, email, password, code, invite)
 		var acct xboard.Account
-		var onErr error
 		if err == nil {
 			acct, err = u.app.xboardSignIn(ctx, panel, email, password, true)
-			if err == nil && autoOn {
-				onErr = u.app.setSystemProxy(true)
-			}
 		}
 		if u.win == nil {
 			return
@@ -468,12 +464,12 @@ func (u *UI) xbRegister() {
 			u.xb.regCode.Set("")
 			u.xb.regInvite.Set("")
 			if autoOn {
-				if onErr != nil {
-					u.toast(onErr.Error())
-				}
+				u.setupLeave()
+				u.armGuide()
 				return
 			}
 			u.xb.dlg.Set(false)
+			u.armGuide()
 			u.toast(i18n.T("已登录并更新订阅", "Signed in and updated the subscription"))
 		})
 	}()
@@ -531,9 +527,9 @@ func (u *UI) xbResetPassword() {
 	}()
 }
 
-// xbLogin signs in with the form's fields. autoOn turns takeover on once
-// the provider is in (the first run); the dialog leaves it to the main
-// window's switch.
+// xbLogin signs in with the form's fields. autoOn is the first-run setup:
+// on success it enters the main window and starts the guide instead of
+// turning takeover on; the dialog leaves it to the main window's switch.
 func (u *UI) xbLogin(autoOn bool) {
 	if u.app == nil || u.xb.busy.Peek() {
 		return
@@ -558,10 +554,6 @@ func (u *UI) xbLogin(autoOn bool) {
 		ctx, cancel := context.WithTimeout(bg(), 45*time.Second)
 		defer cancel()
 		acct, err := u.app.xboardSignIn(ctx, panel, email, password, true)
-		var onErr error
-		if err == nil && autoOn {
-			onErr = u.app.setSystemProxy(true)
-		}
 		if u.win == nil {
 			return
 		}
@@ -575,12 +567,12 @@ func (u *UI) xbLogin(autoOn bool) {
 			u.xb.lastErr.Set("")
 			u.xb.mode.Set(xbModeLogin)
 			if autoOn {
-				if onErr != nil {
-					u.toast(onErr.Error())
-				}
+				u.setupLeave()
+				u.armGuide()
 				return
 			}
 			u.xb.dlg.Set(false)
+			u.armGuide()
 			u.toast(i18n.T("已登录并更新订阅", "Signed in and updated the subscription"))
 		})
 	}()
@@ -651,6 +643,7 @@ func (u *UI) xbSignedOut() {
 	u.pu.buy.Set(false)
 	u.pu.noticeOpen.Set(false)
 	u.xb.relogin.Set(true)
+	u.setGuideStep(0)
 	u.page.Set("home")
 	u.setup.on.Set(true)
 	u.toast(i18n.T("已退出 Xboard 账号", "Signed out"))
@@ -770,7 +763,7 @@ func (u *UI) xbDialogLogin(p *pal) {
 			dialogTitle(p, i18n.T("登录 Xboard 账号", "Sign in to Xboard"))
 			ui.Text(i18n.T("输入面板账号和密码，订阅会自动导入为 Provider。登录后自动刷新订阅地址。", "Enter your panel account and password; the subscription is imported as a provider and its link is refreshed after sign-in.")).
 				Style(style.FontSize(textBody), style.LineHeight(leadText), style.TextColor(p.ink2))
-			u.xbFields(p, false)
+			u.xbFields(p, false, false)
 			u.xbError(p)
 			u.xbDialogFoot(p, "xb-dialog-login", i18n.T("登录并导入", "Sign in"),
 				i18n.T("正在登录…", "Signing in…"), func() { u.xbLogin(false) })

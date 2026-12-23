@@ -226,7 +226,7 @@ func (u *UI) heroStateLine(p *pal) ui.Element {
 // hero so that it moves with the cell instead of fading out and in.
 func (u *UI) heroSwitch(p *pal) ui.Element {
 	return u.share(heroSwitchMatch{}, "switch", func() ui.Element {
-		return u.takeoverSwitch(p, bigToggle).Key("takeover")
+		return u.takeoverSwitch(p, bigToggle).Key("takeover").Ref(&u.guide.takeEl)
 	})
 }
 

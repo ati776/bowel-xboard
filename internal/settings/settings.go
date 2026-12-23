@@ -41,6 +41,9 @@ type Settings struct {
 	// once for settings written before it was on by default, so turning
 	// it off later stays off; it travels with the setting.
 	GeoAutoUpdateDone bool `json:"geoAutoUpdateDone,omitempty"`
+	// GuideDone records that the first-login desktop guide (接管 → 更新订阅 →
+	// 检查浏览器) was finished or skipped, so it is not shown again.
+	GuideDone bool `json:"guideDone,omitempty"`
 	// SkinStill holds what moves in a skin still: falling snow, lights
 	// that twinkle, a cursor that blinks. Moving, a skin paints the window
 	// again many times a second while it is in use, which some machines
@@ -473,6 +476,7 @@ func (s *Settings) takeMachine(from Settings) {
 	s.VPNExcluded, s.HideFromRecents, s.NoBootStart = from.VPNExcluded, from.HideFromRecents, from.NoBootStart
 	s.NoNotifySpeed = from.NoNotifySpeed
 	s.VPNOnDemand = from.VPNOnDemand
+	s.GuideDone = from.GuideDone // shown once on this computer
 }
 
 // Portable is s as it is exported: the settings of the machine are the

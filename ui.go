@@ -103,6 +103,7 @@ type UI struct {
 	xb     xboardUI   // the Xboard account form and dialog (ui_xboard.go)
 	tk     ticketsUI  // the 工单 tab (ui_tickets.go)
 	pu     purchaseUI // the 购买 tab and site notices (ui_purchase.go)
+	guide  guideUI    // first-login desktop guide (ui_guide.go)
 	set    settingsUI
 	clog   changelogUI
 	panel  panelUI
@@ -145,6 +146,7 @@ func newUI(a *App) *UI {
 		xb:          newXboardUI(a),
 		tk:          newTicketsUI(),
 		pu:          newPurchaseUI(),
+		guide:       newGuideUI(),
 	}
 	u.routes = newRoutesUI(u)
 	return u
@@ -748,6 +750,10 @@ func (u *UI) window(p *pal) {
 			u.tvFrame(p) // a phone's dialog for a TV's links (ui_tv.go)
 		}
 		u.remoteHint(p)
+		ui.Show(func() bool { return u.guideEligible(size) }, func() {
+			ui.Overlay(func() { ui.Dynamic(func() { u.guideOverlay(p, size) }) })
+			ui.Dynamic(func() { u.guideAttachedCard(p, size) })
+		})
 	})
 }
 

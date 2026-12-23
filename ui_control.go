@@ -945,7 +945,7 @@ func (u *UI) flowButtons(p *pal, l flowHeadLook) {
 		if l.imported {
 			return
 		}
-		busyButton(p, i18n.T("更新订阅", "Update subscription"), i18n.T("更新中…", "Updating…"), ctlPlain, ctlM, u.subUpd.Get).Key("sub-update").OnClick(u.updateSubscription)
+		busyButton(p, i18n.T("更新订阅", "Update subscription"), i18n.T("更新中…", "Updating…"), ctlPlain, ctlM, u.subUpd.Get).Key("sub-update").Ref(&u.guide.subEl).OnClick(u.updateSubscription)
 		ui.Show(func() bool { return u.subMsg.Get() != "" }, func() {
 			ui.Text(func() string { return u.subMsg.Get() }).Style(s.FontSize(textMeta), s.TextColor(p.mute), s.NoWrap(true))
 		})
