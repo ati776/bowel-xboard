@@ -66,6 +66,28 @@ func TestXboardLoginPasswordEyeAndRemember(t *testing.T) {
 	}
 }
 
+// fill 只更新面板和邮箱，不能把正在输入的密码清空或换成别的账号的密码。
+func TestXboardFillKeepsPassword(t *testing.T) {
+	st, err := xboard.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.SaveLogin(xboard.SavedLogin{PanelURL: "https://old.example", Email: "old@example.com", Save: false})
+	a := &App{xb: st}
+	u := xboardLoginUI(t, a)
+	u.xb.password.Set("typed-secret")
+	u.xb.fill(xboard.Account{PanelURL: "https://new.example", Email: "new@example.com"})
+	if got := u.xb.password.Peek(); got != "typed-secret" {
+		t.Fatalf("fill replaced password with %q", got)
+	}
+	if got := u.xb.panel.Peek(); got != "https://new.example" {
+		t.Fatalf("fill panel = %q", got)
+	}
+	if got := u.xb.email.Peek(); got != "new@example.com" {
+		t.Fatalf("fill email = %q", got)
+	}
+}
+
 // 保存账号密码：勾选时保存并回填，取消勾选时不落盘密码。
 func TestXboardLoginRememberRoundTrip(t *testing.T) {
 	st, err := xboard.Open(t.TempDir())
@@ -79,6 +101,14 @@ func TestXboardLoginRememberRoundTrip(t *testing.T) {
 	u.xb.password.Set("secret")
 	u.xbSaveLoginChanged()
 	pref, ok := st.LoadLogin()
+	if !u.xb.saveLogin.Peek() {
+		// No protected credential backend on this platform: saving must fail
+		// closed instead of writing the password in clear text.
+		if u.xb.err.Peek() == "" || !ok || pref.Save || pref.Password != "" || pref.PanelURL != "https://panel.example" || pref.Email != "user@example.com" {
+			t.Fatalf("unsupported protection did not fail closed: err=%q pref=%+v ok=%v", u.xb.err.Peek(), pref, ok)
+		}
+		return
+	}
 	if !ok || !pref.Save || pref.PanelURL != "https://panel.example" || pref.Email != "user@example.com" || pref.Password != "secret" {
 		t.Fatalf("saved login = %+v, %v", pref, ok)
 	}
@@ -142,9 +172,30 @@ func TestXboardLogoutReturnsImmediately(t *testing.T) {
 	u := xboardLoginUI(t, a)
 	u.xbApplyAccount(acct)
 
+	// A ticket thread and draft are open when the user signs out.
+	u.tk.open.Set(9)
+	u.tk.detailID.Set(9)
+	u.tk.reply.Set("draft reply")
+	u.tk.compose.Set(true)
+	u.tk.closeDlg.Set(true)
+	u.tk.viewer.Set(&ticketImageView{Name: "shot.png"})
+	u.pu.buy.Set(true)
+	u.pu.tradeNo.Set("T9")
+	u.pu.noticeOpen.Set(true)
+	u.pu.refreshBusy.Set(true)
+
 	// Hold the account lock so the background cleanup cannot finish.
 	a.xbMu.Lock()
 	u.xbLogout()
+	if u.tk.open.Peek() != 0 || u.tk.detailID.Peek() != 0 || u.tk.reply.Peek() != "" ||
+		u.tk.compose.Peek() || u.tk.closeDlg.Peek() || u.tk.viewer.Peek() != nil {
+		a.xbMu.Unlock()
+		t.Fatal("sign-out left the previous account's ticket UI open")
+	}
+	if u.pu.buy.Peek() || u.pu.tradeNo.Peek() != "" || u.pu.noticeOpen.Peek() || u.pu.refreshBusy.Peek() {
+		a.xbMu.Unlock()
+		t.Fatal("sign-out left the previous account's purchase UI open")
+	}
 	if u.xb.has.Peek() || !u.xb.relogin.Peek() || !u.setup.on.Peek() || u.xb.busy.Peek() {
 		a.xbMu.Unlock()
 		t.Fatalf("sign-out was not immediate: has=%v relogin=%v setup=%v busy=%v",

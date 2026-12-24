@@ -29,6 +29,11 @@ func init() {
 	// From Android 10 the VPN app may ask who owns a connection
 	// (ConnectionOwners), which app rules need; before, a rule never matches.
 	routes.AppRules = androidSDK() >= 29
+	androidAskApps = func() {
+		if v, err := androidVPN(); err == nil {
+			v.AskInstalledApps()
+		}
+	}
 	androidKeepAlive = func() droidvpn.KeepAlive {
 		if v, err := androidVPN(); err == nil {
 			return v.KeepAlive()
@@ -72,10 +77,9 @@ func platformStart(a *App) {
 	if err != nil {
 		return
 	}
-	v.AskInstalledApps()
-	var sub io.Closer = v.OnEvent(func(ev string) {
-		go a.vpnEvent(ev) // off the main thread, where the callback runs
-	})
+	// System events arrive on the Android thread and must be handled in the
+	// order they happened (fast on/off taps); vpnEvent waits off that thread.
+	var sub io.Closer = v.OnEvent(newVPNEventQueue(a.vpnEvent).Push)
 	_ = sub // for the process's life
 	s := a.settings.Get()
 	androidApply(a, s)

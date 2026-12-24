@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 )
 
@@ -29,8 +30,14 @@ type appVersionData struct {
 	WindowsURL     string `json:"windows_download_url"`
 	MacOSVersion   string `json:"macos_version"`
 	MacOSURL       string `json:"macos_download_url"`
-	AndroidVersion string `json:"android_version"`
-	AndroidURL     string `json:"android_download_url"`
+	// Optional per-architecture macOS downloads. When absent, the common
+	// macOS fields are used (which may point at a page to choose from).
+	MacOSArm64Version string `json:"macos_arm64_version"`
+	MacOSArm64URL     string `json:"macos_arm64_download_url"`
+	MacOSAmd64Version string `json:"macos_amd64_version"`
+	MacOSAmd64URL     string `json:"macos_amd64_download_url"`
+	AndroidVersion    string `json:"android_version"`
+	AndroidURL        string `json:"android_download_url"`
 }
 
 // appRelease is what the panel says is the newest version for one platform,
@@ -48,12 +55,19 @@ func versionWithoutPrefix(v string) string {
 	return v
 }
 
-// appVersionFor picks the fields for goos from the panel's response.
-func appVersionFor(data appVersionData, goos string) (version, download string) {
+// appVersionFor picks the fields for goos/goarch from the panel's response.
+// macOS prefers an architecture-specific entry when the panel provides one.
+func appVersionFor(data appVersionData, goos, goarch string) (version, download string) {
 	switch goos {
 	case "windows":
 		return data.WindowsVersion, data.WindowsURL
 	case "darwin":
+		if goarch == "arm64" && (data.MacOSArm64Version != "" || data.MacOSArm64URL != "") {
+			return data.MacOSArm64Version, data.MacOSArm64URL
+		}
+		if goarch == "amd64" && (data.MacOSAmd64Version != "" || data.MacOSAmd64URL != "") {
+			return data.MacOSAmd64Version, data.MacOSAmd64URL
+		}
 		return data.MacOSVersion, data.MacOSURL
 	case "android":
 		return data.AndroidVersion, data.AndroidURL
@@ -102,7 +116,7 @@ func fetchAppRelease(ctx context.Context, c *http.Client, endpoint, goos, curren
 	if env.Data == nil {
 		return nil, nil
 	}
-	version, download := appVersionFor(*env.Data, goos)
+	version, download := appVersionFor(*env.Data, goos, runtime.GOARCH)
 	version = versionWithoutPrefix(version)
 	download = strings.TrimSpace(download)
 	if version == "" || download == "" || !newerVersion(version, versionWithoutPrefix(current)) {

@@ -18,10 +18,11 @@ import (
 
 // fakeDNS is a machine's network services, in osDNS's place.
 type fakeDNS struct {
-	services []sysdns.Service
-	writes   [][]sysdns.Service
-	refuse   error // what a write answers
-	deaf     bool  // a write is accepted and changes nothing
+	services   []sysdns.Service
+	writes     [][]sysdns.Service
+	refuse     error  // what every write answers
+	refuseName string // a service whose write is refused
+	deaf       bool   // a write is accepted and changes nothing
 }
 
 func (f *fakeDNS) install(t *testing.T) {
@@ -36,8 +37,18 @@ func (f *fakeDNS) install(t *testing.T) {
 			return err
 		}
 		f.writes = append(f.writes, steps)
-		if f.refuse != nil || f.deaf {
+		if f.refuse != nil {
 			return f.refuse
+		}
+		if f.refuseName != "" {
+			for _, st := range steps {
+				if st.Name == f.refuseName {
+					return errors.New("write refused for " + st.Name)
+				}
+			}
+		}
+		if f.deaf {
+			return nil
 		}
 		for _, st := range steps {
 			for i := range f.services {
@@ -184,6 +195,45 @@ func TestSystemDNSAfterCrash(t *testing.T) {
 			t.Errorf("the placeholder was left behind: %+v", f.services)
 		}
 	})
+}
+
+func TestSystemDNSPartialRestoreRetries(t *testing.T) {
+	f := twoServices()
+	f.install(t)
+	a := &App{dataDir: t.TempDir()}
+	ctx := context.Background()
+	if !a.syncDNS(ctx, true, true) {
+		t.Fatal("takeover wrote nothing")
+	}
+	// Wi-Fi goes back, Ethernet is refused. The unfinished entry must stay
+	// in the copy while the restored one is forgotten.
+	f.refuseName = "Ethernet"
+	if !a.syncDNS(ctx, false, true) {
+		t.Fatal("restore wrote nothing")
+	}
+	if len(f.of("Wi-Fi")) != 0 || !slices.Equal(f.of("Ethernet"), sysdns.Placeholder) {
+		t.Fatalf("services after partial restore: %+v", f.services)
+	}
+	saved, ok := a.readDNSBackup()
+	if !ok || len(saved.Services) != 1 || saved.Services[0].Name != "Ethernet" || !slices.Equal(saved.Services[0].Servers, []string{"10.0.0.2"}) {
+		t.Fatalf("unfinished copy = %+v ok=%v", saved, ok)
+	}
+	if a.dnsErr.Load() == nil {
+		t.Fatal("partial restore error was cleared")
+	}
+	// Next round, the refusal goes away: only Ethernet is written and the
+	// copy is removed.
+	f.refuseName = ""
+	writes := len(f.writes)
+	if !a.syncDNS(ctx, false, true) {
+		t.Fatal("retry wrote nothing")
+	}
+	if len(f.writes) != writes+1 || len(f.writes[len(f.writes)-1]) != 1 || f.writes[len(f.writes)-1][0].Name != "Ethernet" {
+		t.Fatalf("retry writes = %+v", f.writes[writes:])
+	}
+	if !slices.Equal(f.of("Ethernet"), []string{"10.0.0.2"}) || exists(a.dnsBackup()) || a.dnsErr.Load() != nil {
+		t.Fatalf("restore did not finish: services=%+v backup=%v err=%v", f.services, exists(a.dnsBackup()), a.dnsErr.Load())
+	}
 }
 
 // TestQuitSystemDNS: quitting puts the servers back; when time runs out

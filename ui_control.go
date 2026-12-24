@@ -17,6 +17,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -967,15 +968,26 @@ func (u *UI) updateSubscription() {
 	if u.sample || u.app == nil || u.subUpd.Peek() {
 		return
 	}
+	gen := u.xb.gen.Load()
 	u.subUpd.Set(true)
 	u.subMsg.Set("")
 	go func() {
 		ctx, cancel := context.WithTimeout(bg(), 2*time.Minute)
 		defer cancel()
+		if s := u.app.xboardSessionContext(); s != nil {
+			stop := context.AfterFunc(s, cancel)
+			defer stop()
+		}
 		changed, err := u.app.refreshSubscriptions(ctx)
 		done := func() {
+			if u.xb.gen.Load() != gen {
+				return
+			}
 			u.subUpd.Set(false)
 			if err != nil && !changed {
+				if errors.Is(err, context.Canceled) {
+					return
+				}
 				u.subMsg.Set("")
 				u.toasts.Update(func(m []string) []string { return append(m, err.Error()) })
 				return

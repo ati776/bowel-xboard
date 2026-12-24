@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -108,4 +110,101 @@ func TestPurchaseDialogFlow(t *testing.T) {
 		}
 	}
 	noUntracked(t, tt)
+}
+
+func TestResetPurchaseSessionKeepsSignals(t *testing.T) {
+	u := &UI{pu: newPurchaseUI()}
+	p := &u.pu
+	p.poll.Store(9)
+	p.buy.Set(true)
+	p.planID.Set(3)
+	p.planName.Set("VIP")
+	p.period.Set("month_price")
+	p.priceCents.Set(2500)
+	p.tradeNo.Set("T9")
+	p.method.Set(1)
+	p.busy.Set(true)
+	p.checking.Set(true)
+	p.cancelBusy.Set(true)
+	p.actionErr.Set("old")
+	p.hint.Set("old")
+	p.payment.Set(paymentLook{ok: true, typ: 1, data: "qr"})
+	p.paid.Set(true)
+	p.noticeOpen.Set(true)
+	p.refreshBusy.Set(true)
+	p.refreshErr.Set("old")
+
+	u.resetPurchaseSession()
+	if p.buy.Peek() || p.planID.Peek() != 0 || p.planName.Peek() != "" ||
+		p.period.Peek() != "" || p.priceCents.Peek() != 0 || p.tradeNo.Peek() != "" ||
+		p.method.Peek() != 0 || p.busy.Peek() || p.checking.Peek() || p.cancelBusy.Peek() ||
+		p.actionErr.Peek() != "" || p.hint.Peek() != "" || p.payment.Peek().ok ||
+		p.paid.Peek() || p.noticeOpen.Peek() || p.refreshBusy.Peek() ||
+		p.refreshErr.Peek() != "" || p.poll.Load() <= 9 {
+		t.Fatal("purchase state survived reset or mounted signals were replaced")
+	}
+}
+
+func TestPurchaseWatchStopsAndPaidStates(t *testing.T) {
+	u := purchaseFixtureUI()
+	ctx, cancel := context.WithCancel(context.Background())
+	inner, stop := u.purchaseTimeoutFrom(ctx, time.Hour)
+	cancel()
+	select {
+	case <-inner.Done():
+	case <-time.After(time.Second):
+		t.Fatal("purchase request context was not canceled with its parent")
+	}
+	stop()
+
+	watchCtx, watchCancel := context.WithCancel(context.Background())
+	u.pu.watch.mu.Lock()
+	u.pu.watch.cancel = watchCancel
+	u.pu.watch.mu.Unlock()
+	seq := u.pu.poll.Load()
+	u.stopPurchaseWatch()
+	if u.pu.poll.Load() <= seq {
+		t.Fatal("stopPurchaseWatch did not invalidate pending poll callbacks")
+	}
+	select {
+	case <-watchCtx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("stopPurchaseWatch did not cancel the active poll")
+	}
+
+	u.pu.buy.Set(true)
+	u.pu.planName.Set("VIP 500G")
+	u.pu.period.Set("year_price")
+	u.pu.priceCents.Set(12000)
+	u.pu.tradeNo.Set("T9")
+	u.pu.payment.Set(paymentLook{ok: true, typ: 1, data: "https://pay.example/T9"})
+	u.finishPayment("T9", u.xb.gen.Load(), false)
+	tt := boardTester(u, 1060, 760)
+	tt.Advance(50 * time.Millisecond)
+	if !hasTextPart(tt, "正在更新订阅…") {
+		t.Fatalf("paid state lacks updating text: %q", tt.Texts())
+	}
+	if _, ok := tt.Find("purchase-retry-refresh"); ok {
+		t.Fatal("retry button shown before a refresh failure")
+	}
+	u.pu.actionErr.Set("网络错误")
+	tt.Advance(50 * time.Millisecond)
+	for _, want := range []string{"订阅刷新失败", "网络错误"} {
+		if !hasTextPart(tt, want) {
+			t.Errorf("paid failure lacks %q: %q", want, tt.Texts())
+		}
+	}
+	if !hasTextPart(tt, "重试更新订阅") {
+		t.Fatal("retry subscription update button missing")
+	}
+	u.pu.actionErr.Set("")
+	tt.Advance(50 * time.Millisecond)
+	if !hasTextPart(tt, "正在更新订阅…") {
+		t.Fatalf("retry did not return to updating state: %q", tt.Texts())
+	}
+	u.pu.subReady.Set(true)
+	tt.Advance(50 * time.Millisecond)
+	if !hasTextPart(tt, "订阅更新完成") {
+		t.Fatalf("paid success text missing: %q", tt.Texts())
+	}
 }

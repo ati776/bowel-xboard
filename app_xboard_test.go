@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/oboo/moho/internal/provider"
 	"github.com/oboo/moho/internal/xboard"
@@ -112,5 +113,20 @@ func TestXboardProviderHidesPanelHost(t *testing.T) {
 	}
 	if got := xboardPanelName("https://app.117741.xyz"); got != productName {
 		t.Errorf("new provider name = %q", got)
+	}
+}
+
+func TestAccountLoopStopsWithApp(t *testing.T) {
+	a := &App{stop: make(chan struct{})}
+	done := make(chan struct{})
+	go func() {
+		a.accountLoop()
+		close(done)
+	}()
+	close(a.stop)
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("accountLoop did not stop when the app stopped")
 	}
 }

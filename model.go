@@ -185,6 +185,12 @@ type Snapshot struct {
 	Orders         []OrderView         `json:"orders,omitempty"`
 	PurchaseLoaded bool                `json:"purchaseLoaded,omitempty"`
 	PurchaseErr    string              `json:"purchaseErr,omitempty"`
+	// Payment methods and orders load independently; a failed one keeps its
+	// last good data and reports its own error.
+	PurchaseMethodsLoaded bool   `json:"purchaseMethodsLoaded,omitempty"`
+	PurchaseMethodsErr    string `json:"purchaseMethodsErr,omitempty"`
+	PurchaseOrdersLoaded  bool   `json:"purchaseOrdersLoaded,omitempty"`
+	PurchaseOrdersErr     string `json:"purchaseOrdersErr,omitempty"`
 }
 
 // UpdateInfo is about updating, whether or not there is a new version.

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -63,6 +64,8 @@ type ticketImageState struct {
 }
 
 type ticketsUI struct {
+	sessionRev, threadRev, loadRev, composeRev uint64
+
 	// open is the desktop list's chosen ticket; detailID is the ticket the
 	// current detail belongs to (including a phone's pushed page).
 	open      *ui.Signal[int]
@@ -97,10 +100,15 @@ type ticketsUI struct {
 	replyImages *ui.Signal[[]*ticketDraftImage]
 	viewer      *ui.Signal[*ticketImageView]
 	// Ticket images downloaded for the conversation, keyed by their panel
-	// address. imageRev wakes the conversation when one finishes.
-	images   map[string]*ticketImageState
-	imageRev *ui.Signal[int]
+	// address. imageRev wakes the conversation when one finishes. imageOrder
+	// keeps those keys in least-recently-used order so a long thread cannot
+	// grow the decoded-image cache without bound.
+	images     map[string]*ticketImageState
+	imageOrder []string
+	imageRev   *ui.Signal[int]
 }
+
+const ticketImageCacheLimit = 24
 
 func newTicketsUI() ticketsUI {
 	return ticketsUI{
@@ -127,6 +135,67 @@ func newTicketsUI() ticketsUI {
 		viewer:      ui.NewSignal[*ticketImageView](nil),
 		images:      map[string]*ticketImageState{},
 		imageRev:    ui.NewSignal(0),
+	}
+}
+
+// resetTicketSession runs on the UI thread. Keep mounted controls subscribed
+// to their original signals, but invalidate even updates already queued.
+func (u *UI) resetTicketSession() {
+	t := &u.tk
+	t.sessionRev++
+	if t.open == nil {
+		return
+	}
+	t.open.Set(0)
+	t.detailID.Set(0)
+	t.detail.Set(ticketThread{})
+	t.loading.Set(false)
+	t.detailErr.Set("")
+	t.refreshing.Set(false)
+	t.sending.Set(false)
+	t.replying.Set(false)
+	t.closing.Set(false)
+	t.compose.Set(false)
+	u.ticketResetCompose()
+	t.reply.Set("")
+	t.replyImages.Set(nil)
+	t.closeDlg.Set(false)
+	t.closeID.Set(0)
+	t.closingOne.Set(0)
+	t.viewer.Set(nil)
+	clear(t.images)
+	t.imageOrder = nil
+	t.imageRev.Set(0)
+}
+
+func (u *UI) ticketSession() context.Context {
+	if u.app == nil {
+		return nil
+	}
+	ctx := u.app.xboardSessionContext()
+	if ctx == nil || ctx.Err() != nil {
+		return nil
+	}
+	return ctx
+}
+
+// Only the request has a timeout. The queued UI callback must check the
+// parent session instead, since the request may already have returned.
+func (u *UI) ticketAsync(session context.Context, timeout time.Duration, work func(context.Context) func()) {
+	rev := u.tk.sessionRev
+	go func() {
+		ctx, cancel := context.WithTimeout(session, timeout)
+		defer cancel()
+		apply := work(ctx)
+		if u.win != nil && session.Err() == nil {
+			u.win.Update(func() { u.ticketApply(session, rev, apply) })
+		}
+	}()
+}
+
+func (u *UI) ticketApply(session context.Context, rev uint64, apply func()) {
+	if session.Err() == nil && rev == u.tk.sessionRev {
+		apply()
 	}
 }
 
@@ -163,25 +232,21 @@ func (u *UI) ticketsPage(p *pal) {
 }
 
 func (u *UI) ticketRefresh() {
-	if u.app == nil || u.tk.refreshing.Peek() {
+	session := u.ticketSession()
+	if session == nil || u.tk.refreshing.Peek() {
 		return
 	}
 	u.tk.actionErr.Set("")
 	u.tk.refreshing.Set(true)
-	go func() {
-		ctx, cancel := context.WithTimeout(bg(), 30*time.Second)
-		defer cancel()
+	u.ticketAsync(session, 30*time.Second, func(ctx context.Context) func() {
 		err := u.app.RefreshTickets(ctx)
-		if u.win == nil {
-			return
-		}
-		u.win.Update(func() {
+		return func() {
 			u.tk.refreshing.Set(false)
 			if err != nil {
 				u.tk.actionErr.Set(err.Error())
 			}
-		})
-	}()
+		}
+	})
 }
 
 // ticketLoad reads a ticket's thread and marks it seen.
@@ -190,6 +255,7 @@ func (u *UI) ticketLoad(id int) {
 		return
 	}
 	if cur := u.tk.detail.Peek(); cur.id != id {
+		u.tk.threadRev++
 		// An unsent reply belongs to the thread it was written in.
 		u.tk.reply.Set("")
 		u.tk.replyImages.Set(nil)
@@ -200,20 +266,18 @@ func (u *UI) ticketLoad(id int) {
 	if cur := u.tk.detail.Peek(); cur.id != id || !cur.loaded {
 		u.tk.detail.Set(ticketThread{id: id})
 	}
-	if u.app == nil {
+	u.tk.loadRev++
+	rev := u.tk.loadRev
+	session := u.ticketSession()
+	if session == nil {
 		u.tk.loading.Set(false)
 		u.tk.detailErr.Set(i18n.T("未登录大水牛Pro账号", "Not signed in to 大水牛Pro"))
 		return
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(bg(), 30*time.Second)
-		defer cancel()
+	u.ticketAsync(session, 30*time.Second, func(ctx context.Context) func() {
 		ticket, messages, err := u.app.TicketDetail(ctx, id)
-		if u.win == nil {
-			return
-		}
-		u.win.Update(func() {
-			if u.tk.detailID.Peek() != id {
+		return func() {
+			if rev != u.tk.loadRev || u.tk.detailID.Peek() != id {
 				return
 			}
 			u.tk.loading.Set(false)
@@ -223,8 +287,8 @@ func (u *UI) ticketLoad(id int) {
 			}
 			u.tk.detailErr.Set("")
 			u.tk.detail.Set(ticketThread{id: id, ticket: ticket, messages: messages, loaded: true})
-		})
-	}()
+		}
+	})
 }
 
 func (u *UI) ticketOpen(id int) {
@@ -239,6 +303,7 @@ func (u *UI) ticketOpenCompose() {
 }
 
 func (u *UI) ticketResetCompose() {
+	u.tk.composeRev++
 	u.tk.subject.Set("")
 	u.tk.body.Set("")
 	u.tk.level.Set(0)
@@ -275,11 +340,14 @@ func (u *UI) ticketUploadDrafts(ctx context.Context, images []*ticketDraftImage)
 }
 
 func (u *UI) ticketSubmit(done func()) {
-	if u.app == nil || u.tk.sending.Peek() {
+	session := u.ticketSession()
+	if session == nil || u.tk.sending.Peek() {
 		return
 	}
-	subject := strings.TrimSpace(u.tk.subject.Peek())
-	body := strings.TrimSpace(u.tk.body.Peek())
+	rev := u.tk.composeRev
+	rawSubject, rawBody := u.tk.subject.Peek(), u.tk.body.Peek()
+	subject := strings.TrimSpace(rawSubject)
+	body := strings.TrimSpace(rawBody)
 	images := ticketDraftCopy(u.tk.newImages.Peek())
 	switch {
 	case subject == "":
@@ -292,36 +360,43 @@ func (u *UI) ticketSubmit(done func()) {
 	level := u.tk.level.Peek()
 	u.tk.actionErr.Set("")
 	u.tk.sending.Set(true)
-	go func() {
-		ctx, cancel := context.WithTimeout(bg(), 3*time.Minute)
-		defer cancel()
-		var err error
+	u.ticketAsync(session, 3*time.Minute, func(ctx context.Context) func() {
 		refs, err := u.ticketUploadDrafts(ctx, images)
 		if err == nil {
 			err = u.app.TicketCreate(ctx, subject, level, body, refs...)
 		}
-		if u.win == nil {
-			return
+		return func() {
+			u.ticketSubmitDone(rev, rawSubject, rawBody, level, images, err, done)
 		}
-		u.win.Update(func() {
-			u.tk.sending.Set(false)
-			if err != nil {
-				u.tk.actionErr.Set(err.Error())
-				return
-			}
-			u.ticketResetCompose()
-			if done != nil {
-				done()
-			}
-		})
-	}()
+	})
+}
+
+// ticketSubmitDone applies a finished create only when the draft it was
+// sent from is still the one on screen. A reset, session switch or edited
+// draft leaves the newer text and images untouched.
+func (u *UI) ticketSubmitDone(rev uint64, rawSubject, rawBody string, level int, images []*ticketDraftImage, err error, done func()) {
+	u.tk.sending.Set(false)
+	if rev != u.tk.composeRev || rawSubject != u.tk.subject.Peek() || rawBody != u.tk.body.Peek() ||
+		level != u.tk.level.Peek() || !slices.Equal(images, u.tk.newImages.Peek()) {
+		return
+	}
+	if err != nil {
+		u.tk.actionErr.Set(err.Error())
+		return
+	}
+	u.ticketResetCompose()
+	if done != nil {
+		done()
+	}
 }
 
 func (u *UI) ticketReply(id int) {
-	if u.app == nil || id <= 0 || u.tk.replying.Peek() {
+	session := u.ticketSession()
+	if session == nil || id <= 0 || id != u.tk.detailID.Peek() || u.tk.replying.Peek() {
 		return
 	}
-	message := strings.TrimSpace(u.tk.reply.Peek())
+	rev, draft := u.tk.threadRev, u.tk.reply.Peek()
+	message := strings.TrimSpace(draft)
 	images := ticketDraftCopy(u.tk.replyImages.Peek())
 	if message == "" && len(images) == 0 {
 		u.tk.actionErr.Set(i18n.T("请填写回复内容或添加图片", "Enter a reply or add an image"))
@@ -329,55 +404,56 @@ func (u *UI) ticketReply(id int) {
 	}
 	u.tk.actionErr.Set("")
 	u.tk.replying.Set(true)
-	go func() {
-		ctx, cancel := context.WithTimeout(bg(), 3*time.Minute)
-		defer cancel()
-		var err error
+	u.ticketAsync(session, 3*time.Minute, func(ctx context.Context) func() {
 		refs, err := u.ticketUploadDrafts(ctx, images)
 		if err == nil {
 			err = u.app.TicketReply(ctx, id, message, refs...)
 		}
-		if u.win == nil {
-			return
-		}
-		u.win.Update(func() {
-			u.tk.replying.Set(false)
-			if err != nil {
-				u.tk.actionErr.Set(err.Error())
-				return
-			}
-			u.tk.reply.Set("")
-			u.tk.replyImages.Set(nil)
-			u.ticketLoad(id)
-		})
-	}()
+		return func() { u.ticketReplyDone(id, rev, draft, images, err) }
+	})
+}
+
+func (u *UI) ticketReplyDone(id int, rev uint64, draft string, images []*ticketDraftImage, err error) {
+	u.tk.replying.Set(false)
+	if rev != u.tk.threadRev || id != u.tk.detailID.Peek() {
+		return
+	}
+	if err != nil {
+		u.tk.actionErr.Set(err.Error())
+		return
+	}
+	if draft == u.tk.reply.Peek() && slices.Equal(images, u.tk.replyImages.Peek()) {
+		u.tk.reply.Set("")
+		u.tk.replyImages.Set(nil)
+	}
+	u.ticketLoad(id)
 }
 
 func (u *UI) ticketClose(id int) {
-	if u.app == nil || id <= 0 || u.tk.closing.Peek() {
+	session := u.ticketSession()
+	if session == nil || id <= 0 || u.tk.closing.Peek() {
 		return
 	}
 	u.tk.actionErr.Set("")
 	u.tk.closing.Set(true)
 	u.tk.closingOne.Set(id)
-	go func() {
-		ctx, cancel := context.WithTimeout(bg(), 45*time.Second)
-		defer cancel()
+	rev := u.tk.threadRev
+	u.ticketAsync(session, 45*time.Second, func(ctx context.Context) func() {
 		err := u.app.TicketClose(ctx, id)
-		if u.win == nil {
-			return
-		}
-		u.win.Update(func() {
+		return func() {
 			u.tk.closing.Set(false)
 			u.tk.closingOne.Set(0)
+			if rev != u.tk.threadRev || id != u.tk.detailID.Peek() || id != u.tk.closeID.Peek() {
+				return
+			}
 			if err != nil {
 				u.tk.actionErr.Set(err.Error())
 				return
 			}
 			u.tk.closeDlg.Set(false)
 			u.ticketLoad(id)
-		})
-	}()
+		}
+	})
 }
 
 func ticketState(t TicketView) (word string, col func(*pal) style.Color) {
@@ -749,13 +825,13 @@ func (u *UI) ticketDraftThumb(p *pal, img *ticketDraftImage, key string, phone, 
 }
 
 func (u *UI) ticketPickImages(dest *ui.Signal[[]*ticketDraftImage]) {
-	if u.app == nil || u.tk.sending.Peek() || u.tk.replying.Peek() {
+	session := u.ticketSession()
+	if session == nil || dest == nil || u.tk.sending.Peek() || u.tk.replying.Peek() {
 		return
 	}
 	u.tk.actionErr.Set("")
-	go func() {
-		ctx, cancel := context.WithTimeout(bg(), 2*time.Minute)
-		defer cancel()
+	thread, compose := u.tk.threadRev, u.tk.composeRev
+	u.ticketAsync(session, 2*time.Minute, func(ctx context.Context) func() {
 		picked, err := u.app.PickTicketImages(ctx)
 		var drafts []*ticketDraftImage
 		if err == nil {
@@ -768,10 +844,10 @@ func (u *UI) ticketPickImages(dest *ui.Signal[[]*ticketDraftImage]) {
 				drafts = append(drafts, &ticketDraftImage{Name: im.Name, Data: im.Data, Src: src})
 			}
 		}
-		if u.win == nil {
-			return
-		}
-		u.win.Update(func() {
+		return func() {
+			if (dest == u.tk.replyImages && thread != u.tk.threadRev) || (dest == u.tk.newImages && compose != u.tk.composeRev) {
+				return
+			}
 			if err != nil {
 				u.tk.actionErr.Set(err.Error())
 				return
@@ -785,8 +861,8 @@ func (u *UI) ticketPickImages(dest *ui.Signal[[]*ticketDraftImage]) {
 				return
 			}
 			dest.Set(append(append([]*ticketDraftImage(nil), cur...), drafts...))
-		})
-	}()
+		}
+	})
 }
 
 func (u *UI) ticketRemoveImage(dest *ui.Signal[[]*ticketDraftImage], idx int) {
@@ -805,7 +881,9 @@ func (u *UI) ticketRemoveImage(dest *ui.Signal[[]*ticketDraftImage], idx int) {
 }
 
 // ticketImage returns the cached download state for a panel image address,
-// starting a download the first time it is asked for.
+// starting a download the first time it is asked for. The cache keeps at
+// most ticketImageCacheLimit decoded images and evicts the least recently
+// used one first.
 func (u *UI) ticketImage(ref string) *ticketImageState {
 	if ref == "" {
 		return &ticketImageState{err: i18n.T("图片不可用", "Image unavailable")}
@@ -814,10 +892,31 @@ func (u *UI) ticketImage(ref string) *ticketImageState {
 		u.tk.images = map[string]*ticketImageState{}
 	}
 	if st := u.tk.images[ref]; st != nil {
+		u.touchTicketImage(ref)
 		return st
+	}
+	if len(u.tk.imageOrder) == 0 && len(u.tk.images) > 0 {
+		// Test fixtures and older state may populate the map directly.
+		keys := make([]string, 0, len(u.tk.images))
+		for key := range u.tk.images {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		u.tk.imageOrder = keys
 	}
 	st := &ticketImageState{}
 	u.tk.images[ref] = st
+	u.tk.imageOrder = append(u.tk.imageOrder, ref)
+	for len(u.tk.images) > ticketImageCacheLimit && len(u.tk.imageOrder) > 0 {
+		victim := u.tk.imageOrder[0]
+		u.tk.imageOrder = u.tk.imageOrder[1:]
+		if victim == ref {
+			// Keep the image being requested and evict the next oldest.
+			u.tk.imageOrder = append(u.tk.imageOrder, victim)
+			continue
+		}
+		delete(u.tk.images, victim)
+	}
 	if u.app == nil {
 		st.err = i18n.T("图片不可用", "Image unavailable")
 		return st
@@ -826,16 +925,28 @@ func (u *UI) ticketImage(ref string) *ticketImageState {
 	return st
 }
 
+// touchTicketImage moves ref to the most-recent end of the cache order.
+func (u *UI) touchTicketImage(ref string) {
+	for i, key := range u.tk.imageOrder {
+		if key != ref {
+			continue
+		}
+		copy(u.tk.imageOrder[i:], u.tk.imageOrder[i+1:])
+		u.tk.imageOrder[len(u.tk.imageOrder)-1] = ref
+		return
+	}
+	u.tk.imageOrder = append(u.tk.imageOrder, ref)
+}
+
 func (u *UI) ticketFetchImage(ref string) {
 	st := u.tk.images[ref]
-	if st == nil || u.app == nil {
+	session := u.ticketSession()
+	if st == nil || session == nil {
 		return
 	}
 	st.loading = true
 	st.err = ""
-	go func() {
-		ctx, cancel := context.WithTimeout(bg(), 30*time.Second)
-		defer cancel()
+	u.ticketAsync(session, 30*time.Second, func(ctx context.Context) func() {
 		data, err := u.app.TicketImage(ctx, ref)
 		var src ui.ImageSource
 		if err == nil {
@@ -844,12 +955,8 @@ func (u *UI) ticketFetchImage(ref string) {
 				err = errors.New(i18n.T("无法解析这张图片，请确认格式正确", "Couldn't read this image; check that it is valid"))
 			}
 		}
-		if u.win == nil {
-			return
-		}
-		u.win.Update(func() {
-			st := u.tk.images[ref]
-			if st == nil {
+		return func() {
+			if u.tk.images[ref] != st {
 				return
 			}
 			st.loading = false
@@ -861,8 +968,8 @@ func (u *UI) ticketFetchImage(ref string) {
 				st.src = src
 			}
 			u.tk.imageRev.Set(u.tk.imageRev.Peek() + 1)
-		})
-	}()
+		}
+	})
 }
 
 func (u *UI) ticketRetryImage(ref string) {

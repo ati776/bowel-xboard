@@ -177,22 +177,89 @@ func (a *App) takeDNS(ctx context.Context) (bool, error) {
 }
 
 // restoreDNS puts back what takeDNS kept, on the services that still have
-// the placeholder, and reports whether it wrote anything. The copy goes
-// once that is done; after a failure it stays, for the next round or the
-// next launch to finish from.
+// the placeholder, and reports whether it wrote anything. Each service is
+// written separately so a failure keeps only the unfinished entries in the
+// copy for the next round or launch. Services that disappeared since (a
+// disabled network service) are kept in the copy too, until they come back.
 func (a *App) restoreDNS(ctx context.Context) (bool, error) {
-	saved, _ := a.readDNSBackup() // unreadable: back to what the network hands out
+	saved, savedOK := a.readDNSBackup() // unreadable: back to what the network hands out
 	cur, err := osDNS.snapshot(ctx)
 	if err != nil {
 		return false, fmt.Errorf("reading the DNS servers: %w", err)
 	}
 	steps := sysdns.RestoreSteps(saved, cur)
-	if len(steps) > 0 {
-		if err := osDNS.write(ctx, steps); err != nil {
-			return true, err
+	changed := false
+	restored := map[string]bool{}
+	var errs []error
+	for _, st := range steps {
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, err)
+			break
 		}
+		changed = true
+		if err := osDNS.write(ctx, []sysdns.Service{st}); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		restored[st.Name] = true
 	}
-	return len(steps) > 0, os.Remove(a.dnsBackup())
+	if !savedOK {
+		// No usable copy: the held services above went back to the network's
+		// own servers. Only drop the file when every write went through.
+		if len(errs) == 0 {
+			if err := os.Remove(a.dnsBackup()); err != nil && !os.IsNotExist(err) {
+				return changed, err
+			}
+		}
+		return changed, errors.Join(errs...)
+	}
+
+	curByName := make(map[string]sysdns.Service, len(cur.Services))
+	for _, sv := range cur.Services {
+		curByName[sv.Name] = sv
+	}
+	remain := make([]sysdns.Service, 0, len(saved.Services))
+	kept := map[string]bool{}
+	for _, sv := range saved.Services {
+		kept[sv.Name] = true
+		if restored[sv.Name] {
+			continue
+		}
+		if c, ok := curByName[sv.Name]; ok && !sysdns.Held(c) {
+			// Re-enabled or set by someone else since: no longer ours to
+			// restore, so this entry is finished.
+			continue
+		}
+		// Still disabled (absent from cur) or its write failed: keep it.
+		remain = append(remain, sv)
+	}
+	// A held service missing from saved was restored to the network's own
+	// servers above; if that failed, remember it so a later round retries.
+	for _, st := range steps {
+		if restored[st.Name] || kept[st.Name] {
+			continue
+		}
+		sv := sysdns.Service{Name: st.Name}
+		if c, ok := curByName[st.Name]; ok {
+			sv = c
+			sv.Servers = nil
+		}
+		remain = append(remain, sv)
+	}
+	if len(remain) == 0 {
+		if err := os.Remove(a.dnsBackup()); err != nil && !os.IsNotExist(err) {
+			return changed, errors.Join(append(errs, err)...)
+		}
+		return changed, errors.Join(errs...)
+	}
+	b, err := json.MarshalIndent(sysdns.Saved{Services: remain}, "", "  ")
+	if err != nil {
+		return changed, errors.Join(append(errs, err)...)
+	}
+	if err := os.WriteFile(a.dnsBackup(), b, 0o600); err != nil {
+		return changed, errors.Join(append(errs, err)...)
+	}
+	return changed, errors.Join(errs...)
 }
 
 // quitSystemDNS puts the system's DNS servers back before bowel goes: TUN

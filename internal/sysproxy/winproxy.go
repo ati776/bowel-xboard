@@ -52,12 +52,27 @@ func winService(ws winSettings) Service {
 // winSettings is sv as WinINet has it. The proxies are on if any of them
 // is: WinINet has one switch for them all.
 func (sv Service) winSettings() winSettings {
-	ws := winSettings{flags: winDirect, server: winServer(sv.Web, sv.Secure, sv.Socks), override: strings.Join(sv.Bypass, ";"), pac: sv.PAC}
-	for _, e := range sv.endpoints() {
-		if e.On && e.Host != "" {
-			ws.flags |= winProxy
-		}
+	// WinINet has one switch for every proxy, so restore only the endpoints
+	// that are still on. A dead address kept in the service must not come
+	// back to life just because another endpoint is enabled. With none on,
+	// keep the stored address so turning the switch off/on preserves it.
+	web, secure, socks := sv.Web, sv.Secure, sv.Socks
+	if !web.On || web.Host == "" {
+		web = Endpoint{}
 	}
+	if !secure.On || secure.Host == "" {
+		secure = Endpoint{}
+	}
+	if !socks.On || socks.Host == "" {
+		socks = Endpoint{}
+	}
+	server := winServer(sv.Web, sv.Secure, sv.Socks)
+	flags := uint32(winDirect)
+	if web.Host != "" || secure.Host != "" || socks.Host != "" {
+		flags |= winProxy
+		server = winServer(web, secure, socks)
+	}
+	ws := winSettings{flags: flags, server: server, override: strings.Join(sv.Bypass, ";"), pac: sv.PAC}
 	if sv.PACOn && sv.PAC != "" {
 		ws.flags |= winPAC
 	}

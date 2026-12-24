@@ -10,14 +10,17 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/oboo/moho/internal/i18n"
 	"github.com/oboo/moho/internal/xboard"
 )
 
@@ -48,7 +51,7 @@ func (a *App) noticeLoadSeenLocked() {
 		return
 	}
 	a.ntSeenLoaded = true
-	a.ntSeen = map[string]map[string]bool{}
+	a.ntSeen = map[string]map[string]int64{}
 	raw, err := os.ReadFile(a.noticeSeenPath())
 	if err != nil {
 		if !os.IsNotExist(err) {
@@ -56,14 +59,39 @@ func (a *App) noticeLoadSeenLocked() {
 		}
 		return
 	}
-	var stored map[string]map[string]bool
+	stored := map[string]map[string]int64{}
 	if err := json.Unmarshal(raw, &stored); err != nil {
-		log.Printf("notices: reading seen markers: %v", err)
-		return
+		// Older builds wrote plain true markers. Give them a stable order so
+		// an upgrade does not discard the whole file.
+		legacy := map[string]map[string]bool{}
+		if lerr := json.Unmarshal(raw, &legacy); lerr != nil {
+			log.Printf("notices: reading seen markers: %v", err)
+			return
+		}
+		for owner, keys := range legacy {
+			seen := map[string]int64{}
+			ordered := make([]string, 0, len(keys))
+			for key, on := range keys {
+				if on {
+					ordered = append(ordered, key)
+				}
+			}
+			sort.Strings(ordered)
+			for _, key := range ordered {
+				a.ntSeenSeq++
+				seen[key] = a.ntSeenSeq
+			}
+			stored[owner] = seen
+		}
 	}
-	if stored != nil {
-		a.ntSeen = stored
+	for _, seen := range stored {
+		for _, at := range seen {
+			if at > a.ntSeenSeq {
+				a.ntSeenSeq = at
+			}
+		}
 	}
+	a.ntSeen = stored
 }
 
 // noticeSaveSeenLocked writes the seen notice versions atomically. ntMu must be held.
@@ -102,7 +130,14 @@ func (a *App) purchaseClear() {
 	a.buyOrders = nil
 	a.buyLoaded = false
 	a.buyErr = ""
+	a.buyPlansLoaded = false
+	a.buyPlansErr = ""
+	a.buyMethodsLoaded = false
+	a.buyMethodsErr = ""
+	a.buyOrdersLoaded = false
+	a.buyOrdersErr = ""
 	a.buyFetching = false
+	a.buySeq++
 	a.buyPaid = map[string]bool{}
 	a.buyMu.Unlock()
 }
@@ -114,6 +149,7 @@ func (a *App) noticeClear() {
 	a.ntLoaded = false
 	a.ntErr = ""
 	a.ntFetching = false
+	a.ntSeq++
 	a.ntNew = false
 	a.ntMu.Unlock()
 }
@@ -132,6 +168,14 @@ func (a *App) purchaseAccountSettled(acct xboard.Account) {
 		a.buyOrders = nil
 		a.buyLoaded = false
 		a.buyErr = ""
+		a.buyPlansLoaded = false
+		a.buyPlansErr = ""
+		a.buyMethodsLoaded = false
+		a.buyMethodsErr = ""
+		a.buyOrdersLoaded = false
+		a.buyOrdersErr = ""
+		a.buyFetching = false
+		a.buySeq++
 		a.buyPaid = map[string]bool{}
 	}
 	a.buyMu.Unlock()
@@ -143,20 +187,23 @@ func (a *App) purchaseAccountSettled(acct xboard.Account) {
 		a.ntNotices = nil
 		a.ntLoaded = false
 		a.ntErr = ""
+		a.ntFetching = false
+		a.ntSeq++
 		a.ntNew = false
 	}
 	a.ntMu.Unlock()
 
+	session := a.xboardSessionContext()
 	if changed {
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			ctx, cancel := context.WithTimeout(session, 60*time.Second)
 			defer cancel()
 			_ = a.refreshPurchase(ctx)
 		}()
 	}
 	if noticeChanged {
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(session, 30*time.Second)
 			defer cancel()
 			_ = a.refreshNotices(ctx)
 		}()
@@ -164,8 +211,8 @@ func (a *App) purchaseAccountSettled(acct xboard.Account) {
 }
 
 // refreshPurchase fetches plans, payment methods and orders for the
-// signed-in account. Plans failing is an error for the tab; a payment
-// method or order fetch failing keeps what already arrived.
+// signed-in account. Each section keeps its last good data and records its
+// own error, so one failing request cannot wipe the other two.
 func (a *App) refreshPurchase(ctx context.Context) error {
 	acct, ok := a.xboardAccount()
 	if !ok {
@@ -178,50 +225,74 @@ func (a *App) refreshPurchase(ctx context.Context) error {
 		return nil
 	}
 	a.buyFetching = true
+	a.buySeq++
+	seq := a.buySeq
 	a.buyMu.Unlock()
 	defer func() {
 		a.buyMu.Lock()
-		a.buyFetching = false
+		if a.buySeq == seq {
+			a.buyFetching = false
+		}
 		a.buyMu.Unlock()
 	}()
 
-	var plans []xboard.Plan
-	var methods []xboard.PaymentMethod
-	var orders []xboard.Order
+	var (
+		plans                        []xboard.Plan
+		pmethods                     []xboard.PaymentMethod
+		porders                      []xboard.Order
+		planErr, methodErr, orderErr error
+	)
 	err := a.ticketCall(ctx, func(acct xboard.Account) error {
-		var e error
-		plans, e = xboard.FetchPlans(ctx, a.http, acct.PanelURL, acct.Token)
-		if e != nil {
-			return e
+		plans, pmethods, porders = nil, nil, nil
+		planErr, methodErr, orderErr = nil, nil, nil
+		plans, planErr = xboard.FetchPlans(ctx, a.http, acct.PanelURL, acct.Token)
+		pmethods, methodErr = xboard.FetchPaymentMethods(ctx, a.http, acct.PanelURL, acct.Token)
+		porders, orderErr = xboard.FetchOrders(ctx, a.http, acct.PanelURL, acct.Token)
+		// Let ticketCall renew the token and retry all three if the panel
+		// rejected it; ordinary per-section failures are kept separate.
+		if xboard.IsAuthError(planErr) {
+			return planErr
 		}
-		if v, e := xboard.FetchPaymentMethods(ctx, a.http, acct.PanelURL, acct.Token); e == nil {
-			methods = v
+		if xboard.IsAuthError(methodErr) {
+			return methodErr
 		}
-		if v, e := xboard.FetchOrders(ctx, a.http, acct.PanelURL, acct.Token); e == nil {
-			orders = v
+		if xboard.IsAuthError(orderErr) {
+			return orderErr
 		}
 		return nil
 	})
-
 	a.buyMu.Lock()
-	if a.buyOwner != owner {
+	if a.buyOwner != owner || a.buySeq != seq || ctx.Err() != nil {
 		a.buyMu.Unlock()
 		return nil
 	}
 	if err != nil {
-		a.buyErr = err.Error()
+		// The call itself failed (signed out, token renewal failed, timed out).
+		e := err.Error()
+		a.buyPlansErr, a.buyMethodsErr, a.buyOrdersErr = e, e, e
+		a.buyErr = e
 		a.buyMu.Unlock()
 		a.emit()
 		return err
 	}
-	a.buyPlans = plans
-	a.buyMethods = methods
-	a.buyOrders = orders
-	a.buyLoaded = true
-	a.buyErr = ""
+	a.buyPlans, a.buyPlansLoaded, a.buyPlansErr = applySection(plans, planErr, a.buyPlans, a.buyPlansLoaded)
+	a.buyMethods, a.buyMethodsLoaded, a.buyMethodsErr = applySection(pmethods, methodErr, a.buyMethods, a.buyMethodsLoaded)
+	a.buyOrders, a.buyOrdersLoaded, a.buyOrdersErr = applySection(porders, orderErr, a.buyOrders, a.buyOrdersLoaded)
+	a.buyLoaded = a.buyPlansLoaded
+	a.buyErr = a.buyPlansErr
+	firstErr := errors.Join(planErr, methodErr, orderErr)
 	a.buyMu.Unlock()
 	a.emit()
-	return nil
+	return firstErr
+}
+
+// applySection replaces one shop section only on success; on failure the
+// previous good slice stays and the error is returned for display.
+func applySection[T any](fresh []T, err error, old []T, loaded bool) ([]T, bool, string) {
+	if err != nil {
+		return old, loaded, err.Error()
+	}
+	return fresh, true, ""
 }
 
 // refreshNotices fetches the panel's public site notices for the signed-in
@@ -238,10 +309,14 @@ func (a *App) refreshNotices(ctx context.Context) error {
 		return nil
 	}
 	a.ntFetching = true
+	a.ntSeq++
+	seq := a.ntSeq
 	a.ntMu.Unlock()
 	defer func() {
 		a.ntMu.Lock()
-		a.ntFetching = false
+		if a.ntSeq == seq {
+			a.ntFetching = false
+		}
 		a.ntMu.Unlock()
 	}()
 
@@ -253,7 +328,7 @@ func (a *App) refreshNotices(ctx context.Context) error {
 	})
 
 	a.ntMu.Lock()
-	if a.ntOwner != owner {
+	if a.ntOwner != owner || a.ntSeq != seq || ctx.Err() != nil {
 		a.ntMu.Unlock()
 		return nil
 	}
@@ -267,7 +342,7 @@ func (a *App) refreshNotices(ctx context.Context) error {
 	seen := a.ntSeen[owner]
 	isNew := false
 	for _, n := range notices {
-		if !seen[noticeFingerprint(n)] {
+		if _, ok := seen[noticeFingerprint(n)]; !ok {
 			isNew = true
 			break
 		}
@@ -293,17 +368,24 @@ func (a *App) noticeAck() error {
 	a.noticeLoadSeenLocked()
 	seen := a.ntSeen[owner]
 	if seen == nil {
-		seen = map[string]bool{}
+		seen = map[string]int64{}
 		a.ntSeen[owner] = seen
 	}
 	for _, n := range a.ntNotices {
-		seen[noticeFingerprint(n)] = true
-	}
-	for key := range seen {
-		if len(seen) <= noticeSeenLimit {
-			break
+		key := noticeFingerprint(n)
+		if _, ok := seen[key]; !ok {
+			a.ntSeenSeq++
+			seen[key] = a.ntSeenSeq
 		}
-		delete(seen, key)
+	}
+	for len(seen) > noticeSeenLimit {
+		oldest, oldestAt := "", int64(0)
+		for key, at := range seen {
+			if oldest == "" || at < oldestAt || (at == oldestAt && key < oldest) {
+				oldest, oldestAt = key, at
+			}
+		}
+		delete(seen, oldest)
 	}
 	a.noticeSaveSeenLocked()
 	a.ntNew = false
@@ -316,7 +398,29 @@ func (a *App) noticeAck() error {
 // panel for its payment (QR code or payment page). The trade number comes
 // back even when checkout fails, so the pending order can be paid or
 // cancelled later.
+// purchaseMethodAvailable reports whether methodID is in the current
+// account's payment-method list. Orders must not be created for a stale or
+// unsupported payment method.
+func (a *App) purchaseMethodAvailable(methodID int) bool {
+	if methodID <= 0 {
+		return false
+	}
+	a.buyMu.Lock()
+	defer a.buyMu.Unlock()
+	for _, m := range a.buyMethods {
+		if m.ID == methodID {
+			return true
+		}
+	}
+	return false
+}
+
+var errNoPaymentMethod = errors.New(i18n.T("请先选择可用的支付方式", "Choose an available payment method first"))
+
 func (a *App) purchaseCreate(ctx context.Context, planID int, period string, methodID int) (string, xboard.PaymentResult, error) {
+	if !a.purchaseMethodAvailable(methodID) {
+		return "", xboard.PaymentResult{}, errNoPaymentMethod
+	}
 	var tradeNo string
 	err := a.ticketCall(ctx, func(acct xboard.Account) error {
 		var e error
@@ -331,17 +435,21 @@ func (a *App) purchaseCreate(ctx context.Context, planID int, period string, met
 		return tradeNo, xboard.PaymentResult{}, err
 	}
 	go func() {
-		c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		c, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		_ = a.refreshPurchase(c)
 		if res.Type == -1 {
-			_, _ = a.purchaseCheck(c, tradeNo)
+			_ = a.purchaseVerifyAndRefresh(c, tradeNo)
+			return
 		}
+		_ = a.refreshPurchase(c)
 	}()
 	return tradeNo, res, nil
 }
 
 func (a *App) purchaseCheckout(ctx context.Context, tradeNo string, methodID int) (xboard.PaymentResult, error) {
+	if !a.purchaseMethodAvailable(methodID) {
+		return xboard.PaymentResult{}, errNoPaymentMethod
+	}
 	var res xboard.PaymentResult
 	err := a.ticketCall(ctx, func(acct xboard.Account) error {
 		var e error
@@ -351,8 +459,9 @@ func (a *App) purchaseCheckout(ctx context.Context, tradeNo string, methodID int
 	return res, err
 }
 
-// purchaseCheck asks the panel for an order's status. A completed order
-// refreshes the account card and subscription once.
+// purchaseCheck asks the panel for an order's status. Callers that detect a
+// completed order refresh the account and subscription themselves, so the
+// result is shown only once the subscription really is up to date.
 func (a *App) purchaseCheck(ctx context.Context, tradeNo string) (int, error) {
 	var status int
 	err := a.ticketCall(ctx, func(acct xboard.Account) error {
@@ -363,9 +472,6 @@ func (a *App) purchaseCheck(ctx context.Context, tradeNo string) (int, error) {
 	if err != nil {
 		return status, err
 	}
-
-	paidKey := ""
-	notify := false
 	a.buyMu.Lock()
 	for i := range a.buyOrders {
 		if a.buyOrders[i].TradeNo == tradeNo {
@@ -373,32 +479,43 @@ func (a *App) purchaseCheck(ctx context.Context, tradeNo string) (int, error) {
 		}
 	}
 	if status == xboard.OrderCompleted {
-		paidKey = a.buyOwner + "\n" + tradeNo
+		paidKey := a.buyOwner + "\n" + tradeNo
 		if a.buyPaid == nil {
 			a.buyPaid = map[string]bool{}
 		}
-		if !a.buyPaid[paidKey] {
-			a.buyPaid[paidKey] = true
-			notify = true
-		}
+		a.buyPaid[paidKey] = true
 	}
 	a.buyMu.Unlock()
 	a.emit()
-
-	if notify {
-		go a.purchaseCompleted(tradeNo)
-	}
 	return status, nil
 }
 
-// purchaseCompleted refreshes what a paid order changes: the account card's
-// traffic and expiry, the subscription link and the order list.
-func (a *App) purchaseCompleted(tradeNo string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
+// purchaseAfterPaid refreshes what a paid order changes: the account card's
+// traffic and expiry, the subscription link and the order list. It returns
+// the subscription refresh error so the caller can tell the user whether the
+// subscription really is up to date.
+func (a *App) purchaseAfterPaid(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	a.refreshAccountInfo(ctx)
-	_, _ = a.refreshSubscriptions(ctx)
-	_ = a.refreshPurchase(ctx)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_, err := a.refreshSubscriptions(ctx)
+	if ctx.Err() == nil {
+		_ = a.refreshPurchase(ctx)
+	}
+	return err
+}
+
+// purchaseVerifyAndRefresh checks an order the panel reported as paid on the
+// spot, then refreshes the account and subscription.
+func (a *App) purchaseVerifyAndRefresh(ctx context.Context, tradeNo string) error {
+	if _, err := a.purchaseCheck(ctx, tradeNo); err != nil {
+		return err
+	}
+	return a.purchaseAfterPaid(ctx)
 }
 
 func (a *App) purchaseCancel(ctx context.Context, tradeNo string) error {
@@ -457,12 +574,14 @@ func planViews(plans []xboard.Plan) []PlanView {
 	return out
 }
 
-func (a *App) purchaseViews() (plans []PlanView, methods []PaymentMethodView, orders []OrderView, loaded bool, errText string) {
+func (a *App) purchaseViews() (plans []PlanView, methods []PaymentMethodView, orders []OrderView, loaded bool, errText string, methodsLoaded bool, methodsErr string, ordersLoaded bool, ordersErr string) {
 	a.buyMu.Lock()
 	rawPlans := append([]xboard.Plan(nil), a.buyPlans...)
 	rawMethods := append([]xboard.PaymentMethod(nil), a.buyMethods...)
 	rawOrders := append([]xboard.Order(nil), a.buyOrders...)
-	loaded, errText = a.buyLoaded, a.buyErr
+	loaded, errText = a.buyLoaded, a.buyPlansErr
+	methodsLoaded, methodsErr = a.buyMethodsLoaded, a.buyMethodsErr
+	ordersLoaded, ordersErr = a.buyOrdersLoaded, a.buyOrdersErr
 	a.buyMu.Unlock()
 
 	plans = planViews(rawPlans)
@@ -484,7 +603,7 @@ func (a *App) purchaseViews() (plans []PlanView, methods []PaymentMethodView, or
 		}
 		orders = append(orders, v)
 	}
-	return plans, methods, orders, loaded, errText
+	return plans, methods, orders, loaded, errText, methodsLoaded, methodsErr, ordersLoaded, ordersErr
 }
 
 func (a *App) noticeViews() (notices []NoticeView, loaded bool, errText string, isNew bool) {
@@ -513,12 +632,13 @@ func (a *App) shopLoop() {
 			return
 		default:
 		}
-		if acct, ok := a.xboardAccount(); ok && (acct.Token != "" || acct.Password != "") {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		if acct, ok := a.xboardAccount(); ok && acct.Token != "" {
+			session := a.xboardSessionContext()
+			ctx, cancel := context.WithTimeout(session, 30*time.Second)
 			_ = a.refreshNotices(ctx)
 			cancel()
 			if n%5 == 0 {
-				c, stop := context.WithTimeout(context.Background(), 60*time.Second)
+				c, stop := context.WithTimeout(session, 60*time.Second)
 				_ = a.refreshPurchase(c)
 				stop()
 			}

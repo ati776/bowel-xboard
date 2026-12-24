@@ -63,6 +63,7 @@ func droidKeep() droidvpn.KeepAlive {
 
 func droidAppList() []droidvpn.App {
 	if androidApps != nil && time.Since(droidState.appsAt) > 30*time.Second {
+		askAndroidApps()
 		droidState.apps, droidState.appsAt = androidApps(), time.Now()
 	}
 	return droidState.apps

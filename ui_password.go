@@ -15,7 +15,7 @@ import (
 const (
 	passwordFieldH    = float32(48)
 	passwordFieldR    = float32(10)
-	passwordEyeHit    = float32(44)
+	passwordEyeHit    = float32(48)
 	passwordEyeGlyph  = float32(20)
 	passwordPlacehold = ""
 )

@@ -26,9 +26,36 @@ func TestAppVersionForPlatforms(t *testing.T) {
 		{"android", "3.3.0", "https://example.com/app.apk"},
 		{"linux", "", ""},
 	} {
-		version, download := appVersionFor(data, c.goos)
+		version, download := appVersionFor(data, c.goos, "amd64")
 		if version != c.version || download != c.url {
 			t.Errorf("%s: got %q %q, want %q %q", c.goos, version, download, c.version, c.url)
+		}
+	}
+}
+
+func TestAppVersionForMacArch(t *testing.T) {
+	data := appVersionData{
+		MacOSVersion: "3.2.0", MacOSURL: "https://example.com/mac.dmg",
+		MacOSArm64Version: "3.2.0", MacOSArm64URL: "https://example.com/mac-arm64.dmg",
+		MacOSAmd64Version: "3.2.0", MacOSAmd64URL: "https://example.com/mac-amd64.dmg",
+	}
+	for _, c := range []struct {
+		goarch, version, url string
+	}{
+		{"arm64", "3.2.0", "https://example.com/mac-arm64.dmg"},
+		{"amd64", "3.2.0", "https://example.com/mac-amd64.dmg"},
+	} {
+		version, download := appVersionFor(data, "darwin", c.goarch)
+		if version != c.version || download != c.url {
+			t.Errorf("%s: got %q %q, want %q %q", c.goarch, version, download, c.version, c.url)
+		}
+	}
+	// Without architecture-specific fields both architectures fall back to
+	// the common macOS entry (for example a single download-choice page).
+	common := appVersionData{MacOSVersion: "3.2.0", MacOSURL: "https://example.com/mac"}
+	for _, arch := range []string{"arm64", "amd64"} {
+		if v, u := appVersionFor(common, "darwin", arch); v != "3.2.0" || u != "https://example.com/mac" {
+			t.Errorf("fallback %s: got %q %q", arch, v, u)
 		}
 	}
 }

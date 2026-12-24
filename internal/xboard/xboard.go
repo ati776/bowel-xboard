@@ -59,13 +59,11 @@ type AccountInfo struct {
 // Used is the traffic counted against the plan, upload and download together.
 func (i AccountInfo) Used() int64 { return i.Upload + i.Download }
 
-// Account is what 大水牛Pro keeps of an Xboard login. The password is kept so
-// that the subscription link can be fetched again after it expires; the
-// file it is in is readable by the user alone.
+// Account is the active session. Password is only used in memory.
 type Account struct {
 	PanelURL     string       `json:"panel_url"`
 	Email        string       `json:"email"`
-	Password     string       `json:"password,omitempty"`
+	Password     string       `json:"-"`
 	Token        string       `json:"token,omitempty"`
 	SubscribeURL string       `json:"subscribe_url,omitempty"`
 	ProviderID   string       `json:"provider_id,omitempty"`
@@ -159,14 +157,14 @@ func Login(ctx context.Context, client *http.Client, panel, email, password stri
 // SubscribeURL asks the panel for the account's subscription link. Some
 // panels expose it on v1, newer ones on v2; both are tried.
 func SubscribeURL(ctx context.Context, client *http.Client, panel, token string) (string, error) {
-	sub, _, err := subscribe(ctx, client, panel, token)
+	sub, _, err := FetchSubscription(ctx, client, panel, token)
 	return sub, err
 }
 
-// subscribe fetches the subscription link and the account details that the
+// FetchSubscription fetches the subscription link and the account details that the
 // same getSubscribe answer carries. When a panel sends no account fields
 // the details stay nil, so older panels and fixtures keep working.
-func subscribe(ctx context.Context, client *http.Client, panel, token string) (string, *AccountInfo, error) {
+func FetchSubscription(ctx context.Context, client *http.Client, panel, token string) (string, *AccountInfo, error) {
 	base, err := NormalizePanel(panel)
 	if err != nil {
 		return "", nil, err
@@ -178,12 +176,19 @@ func subscribe(ctx context.Context, client *http.Client, panel, token string) (s
 	for _, endpoint := range []string{base + "/api/v1/user/getSubscribe", base + "/api/v2/user/getSubscribe"} {
 		env, status, err := call(ctx, client, http.MethodGet, endpoint, token, nil, "")
 		if err != nil {
+			var bad unrecognisedResponseError
+			if errors.As(err, &bad) {
+				if lastErr == nil {
+					lastErr = err
+				}
+				continue
+			}
 			return "", nil, err
 		}
 		if status >= 400 {
 			err := apiError(env, status)
 			if status == http.StatusUnauthorized || status == http.StatusForbidden {
-				return "", nil, err
+				return "", nil, fmt.Errorf("%w: %v", ErrAuth, err)
 			}
 			// A missing route is what triggers the next endpoint; a more
 			// useful error from an earlier endpoint is kept instead.
@@ -227,6 +232,13 @@ func FetchAccountInfo(ctx context.Context, client *http.Client, panel, token str
 	for _, endpoint := range []string{base + "/api/v1/user/getSubscribe", base + "/api/v2/user/getSubscribe"} {
 		env, status, err := call(ctx, client, http.MethodGet, endpoint, token, nil, "")
 		if err != nil {
+			var bad unrecognisedResponseError
+			if errors.As(err, &bad) {
+				if lastErr == nil {
+					lastErr = err
+				}
+				continue
+			}
 			return nil, err
 		}
 		if status >= 400 {
@@ -264,7 +276,7 @@ func SignIn(ctx context.Context, client *http.Client, panel, email, password str
 	if err != nil {
 		return Account{}, err
 	}
-	sub, info, err := subscribe(ctx, client, base, token)
+	sub, info, err := FetchSubscription(ctx, client, base, token)
 	if err != nil {
 		return Account{}, err
 	}
@@ -273,6 +285,15 @@ func SignIn(ctx context.Context, client *http.Client, panel, email, password str
 		info.Username = email
 	}
 	return Account{PanelURL: base, Email: email, Password: password, Token: token, SubscribeURL: sub, Info: info}, nil
+}
+
+// unrecognisedResponseError marks a 2xx answer that was not JSON (for
+// example an HTML error page from a proxy). Route-aware callers may try the
+// next API version; other callers still see the user-facing message.
+type unrecognisedResponseError struct{}
+
+func (unrecognisedResponseError) Error() string {
+	return i18n.T("Xboard 面板返回了无法识别的内容，请检查面板地址", "The Xboard panel returned something unrecognised; check the panel address")
 }
 
 type envelope struct {
@@ -320,9 +341,10 @@ func call(ctx context.Context, client *http.Client, method, endpoint, bearer str
 	if len(bytes.TrimSpace(data)) > 0 {
 		if err := json.Unmarshal(data, &env); err != nil {
 			if resp.StatusCode >= 400 {
-				return envelope{}, resp.StatusCode, fmt.Errorf(i18n.T("Xboard 面板返回错误（HTTP %d）", "The Xboard panel answered with an error (HTTP %d)"), resp.StatusCode)
+				// Let callers handle route and auth status even for HTML errors.
+				return envelope{}, resp.StatusCode, nil
 			}
-			return envelope{}, resp.StatusCode, errors.New(i18n.T("Xboard 面板返回了无法识别的内容，请检查面板地址", "The Xboard panel returned something unrecognised; check the panel address"))
+			return envelope{}, resp.StatusCode, unrecognisedResponseError{}
 		}
 	}
 	return env, resp.StatusCode, nil
@@ -545,8 +567,27 @@ func resolve(base, sub string) (string, error) {
 type SavedLogin struct {
 	PanelURL string `json:"panel_url,omitempty"`
 	Email    string `json:"email,omitempty"`
-	Password string `json:"password,omitempty"`
+	Password string `json:"-"`
 	Save     bool   `json:"save"`
+}
+
+// PasswordFor returns the remembered password only for the same account.
+func (l SavedLogin) PasswordFor(a Account) string {
+	if !l.Save || strings.TrimSpace(a.Email) == "" || !strings.EqualFold(strings.TrimSpace(l.Email), strings.TrimSpace(a.Email)) {
+		return ""
+	}
+	panel, err := NormalizePanel(l.PanelURL)
+	active, activeErr := NormalizePanel(a.PanelURL)
+	if err != nil || activeErr != nil || panel != active {
+		return ""
+	}
+	return l.Password
+}
+
+type loginRecord struct {
+	SavedLogin
+	Sealed string `json:"protected_password,omitempty"`
+	Legacy string `json:"password,omitempty"`
 }
 
 // Store keeps the account in <data dir>/xboard.json, readable by its owner
@@ -562,13 +603,63 @@ func Open(dir string) (*Store, error) {
 	if dir == "" {
 		return nil, errors.New("xboard: empty data directory")
 	}
-	return &Store{path: filepath.Join(dir, "xboard.json"), loginPath: filepath.Join(dir, "xboard-login.json")}, nil
+	s := &Store{path: filepath.Join(dir, "xboard.json"), loginPath: filepath.Join(dir, "xboard-login.json")}
+	if err := s.migratePasswords(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// Scrub legacy files before either the session or the form is used. An
+// account password alone is not consent to remember it.
+func (s *Store) migratePasswords() error {
+	var old struct {
+		Account
+		Legacy string `json:"password"`
+	}
+	b, err := os.ReadFile(s.path)
+	if err != nil || json.Unmarshal(b, &old) != nil {
+		old.Legacy = ""
+	}
+	if old.Legacy != "" {
+		if err := writeStoreFile(s.path, old.Account); err != nil {
+			return err
+		}
+	}
+	var r loginRecord
+	b, err = os.ReadFile(s.loginPath)
+	if err != nil || json.Unmarshal(b, &r) != nil {
+		return nil
+	}
+	if !r.Save || r.Sealed != "" {
+		if r.Legacy == "" && (r.Save || r.Sealed == "") {
+			return nil
+		}
+		r.Legacy = ""
+		if !r.Save {
+			r.Sealed = ""
+		}
+		return writeStoreFile(s.loginPath, r)
+	}
+	l := r.SavedLogin
+	l.Password = r.Legacy
+	if l.Password == "" {
+		l.Password = old.Legacy
+		l.Password = l.PasswordFor(old.Account)
+	}
+	if l.Password == "" {
+		return nil
+	}
+	// An unavailable credential backend must not prevent session recovery.
+	record, _ := protectedLogin(l)
+	return writeStoreFile(s.loginPath, record)
 }
 
 // Path is where the account is kept.
 func (s *Store) Path() string { return s.path }
 
-// Load returns the saved account, if there is one.
+// Load never decrypts credentials. For reauthentication, call LoadLogin
+// and use SavedLogin.PasswordFor with the active account.
 func (s *Store) Load() (Account, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -587,22 +678,26 @@ func (s *Store) Load() (Account, bool) {
 func (s *Store) Save(a Account) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+	return writeStoreFile(s.path, a)
+}
+
+func writeStoreFile(path string, value any) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(a, "", "  ")
+	b, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
+	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp)
 		return err
 	}
-	_ = os.Chmod(s.path, 0o600)
+	_ = os.Chmod(path, 0o600)
 	return nil
 }
 
@@ -621,15 +716,17 @@ func (s *Store) Clear() error {
 func (s *Store) LoadLogin() (SavedLogin, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var l SavedLogin
+	var r loginRecord
 	b, err := os.ReadFile(s.loginPath)
-	if err != nil || json.Unmarshal(b, &l) != nil {
+	if err != nil || json.Unmarshal(b, &r) != nil {
 		return SavedLogin{}, false
 	}
-	if !l.Save {
-		l.Password = ""
+	if r.Save && r.Sealed != "" {
+		if plain, err := unprotectPassword(r.Sealed); err == nil {
+			r.Password = plain
+		}
 	}
-	return l, true
+	return r.SavedLogin, true
 }
 
 // SaveLogin remembers the sign-in form (or just that saving is off). The
@@ -638,26 +735,26 @@ func (s *Store) LoadLogin() (SavedLogin, bool) {
 func (s *Store) SaveLogin(l SavedLogin) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !l.Save {
-		l.Password = ""
-	}
-	if err := os.MkdirAll(filepath.Dir(s.loginPath), 0o700); err != nil {
+	r, protectErr := protectedLogin(l)
+	// Replace stale credentials even when protection is unavailable.
+	if err := writeStoreFile(s.loginPath, r); err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(l, "", "  ")
-	if err != nil {
-		return err
+	return protectErr
+}
+
+func protectedLogin(l SavedLogin) (loginRecord, error) {
+	r := loginRecord{SavedLogin: l}
+	var protectErr error
+	if l.Save && l.Password != "" {
+		r.Sealed, protectErr = protectPassword(l.Password)
+		if protectErr != nil {
+			// Keep the form, but do not claim the password was remembered.
+			r.Sealed = ""
+			r.Save = false
+		}
 	}
-	tmp := s.loginPath + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, s.loginPath); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	_ = os.Chmod(s.loginPath, 0o600)
-	return nil
+	return r, protectErr
 }
 
 // ClearLogin forgets the remembered sign-in form.

@@ -102,6 +102,7 @@ func (a *App) ticketSaveSeenLocked() {
 func (a *App) ticketsClear() {
 	a.tkMu.Lock()
 	a.tkOwner = ""
+	a.tkFetching = false
 	a.tkTickets = nil
 	a.tkLoaded = false
 	a.tkErr = ""
@@ -117,6 +118,7 @@ func (a *App) ticketsAccountSettled(acct xboard.Account) {
 	changed := a.tkOwner != owner
 	if changed {
 		a.tkOwner = owner
+		a.tkFetching = false
 		a.tkTickets = nil
 		a.tkLoaded = false
 		a.tkErr = ""
@@ -124,8 +126,9 @@ func (a *App) ticketsAccountSettled(acct xboard.Account) {
 	a.tkMu.Unlock()
 	a.purchaseAccountSettled(acct)
 	if changed {
+		session := a.xboardSessionContext()
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(session, 30*time.Second)
 			defer cancel()
 			_ = a.ticketRefresh(ctx)
 		}()
@@ -143,7 +146,8 @@ func (a *App) ticketLoop() {
 		case <-a.stop:
 			return
 		case <-timer.C:
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			session := a.xboardSessionContext()
+			ctx, cancel := context.WithTimeout(session, 30*time.Second)
 			_ = a.ticketRefresh(ctx)
 			cancel()
 			timer.Reset(ticketPollEvery)
@@ -152,39 +156,50 @@ func (a *App) ticketLoop() {
 }
 
 // ticketCall runs fn with the saved account's bearer token. When the panel
-// refuses the token, it signs in once more with the saved password and
-// retries, so an expired token does not stop the 工单 tab.
+// refuses the token, it renews that token in the current session only: it
+// never signs in again, switches account, or reinstates a removed provider.
 func (a *App) ticketCall(ctx context.Context, fn func(xboard.Account) error) error {
+	session := a.xboardSessionContext()
 	acct, ok := a.xboardAccount()
 	if !ok {
 		return errors.New(i18n.T("请先登录 Xboard 账号", "Sign in to your Xboard account first"))
 	}
-	if strings.TrimSpace(acct.Token) == "" {
-		if acct.Password == "" {
-			return errors.New(i18n.T("请重新登录 Xboard 账号", "Sign in to your Xboard account again"))
+	if ctx.Err() != nil || session.Err() != nil {
+		return context.Canceled
+	}
+	if strings.TrimSpace(acct.Token) != "" {
+		err := fn(acct)
+		if session.Err() != nil {
+			return context.Canceled
 		}
-		updated, err := a.xboardSignIn(ctx, acct.PanelURL, acct.Email, acct.Password, true)
-		if err != nil {
+		if !xboard.IsAuthError(err) && !errors.Is(err, xboard.ErrAuth) {
 			return err
 		}
-		acct = updated
 	}
-	err := fn(acct)
-	if err == nil || !xboard.IsAuthError(err) || acct.Password == "" {
+	updated, err := a.renewToken(ctx, session, acct)
+	if err != nil {
 		return err
 	}
-	updated, lerr := a.xboardSignIn(ctx, acct.PanelURL, acct.Email, acct.Password, true)
-	if lerr != nil {
-		return lerr
+	if ctx.Err() != nil || session.Err() != nil {
+		return context.Canceled
 	}
-	return fn(updated)
+	err = fn(updated)
+	if session.Err() != nil {
+		return context.Canceled
+	}
+	return err
 }
 
 // ticketRefresh fetches the ticket list once. It is safe to call often:
 // one fetch runs at a time, and an account change mid-fetch discards the
 // older account's answer.
 func (a *App) ticketRefresh(ctx context.Context) error {
+	session := a.xboardSessionContext()
 	a.tkMu.Lock()
+	if session.Err() != nil || ctx.Err() != nil {
+		a.tkMu.Unlock()
+		return context.Canceled
+	}
 	if a.tkFetching {
 		a.tkMu.Unlock()
 		return nil
@@ -213,6 +228,9 @@ func (a *App) ticketRefresh(ctx context.Context) error {
 
 	var list []xboard.Ticket
 	err := a.ticketCall(ctx, func(signed xboard.Account) error {
+		if session.Err() != nil || ticketOwner(signed) != owner {
+			return context.Canceled
+		}
 		got, ferr := xboard.FetchTickets(ctx, a.http, signed.PanelURL, signed.Token)
 		if ferr != nil {
 			return ferr
@@ -222,6 +240,10 @@ func (a *App) ticketRefresh(ctx context.Context) error {
 	})
 
 	a.tkMu.Lock()
+	if session.Err() != nil {
+		a.tkMu.Unlock()
+		return nil
+	}
 	a.tkFetching = false
 	cur, curOK := a.xboardAccount()
 	if !curOK || ticketOwner(cur) != owner {
@@ -274,13 +296,16 @@ func ticketsEqual(a, b []xboard.Ticket) bool {
 // ticketMarkSeen records that the user has seen id at updatedAt, clearing
 // its unread state. It also updates the current list so the badge goes
 // away at once.
-func (a *App) ticketMarkSeen(id int, updatedAt int64) {
-	acct, ok := a.xboardAccount()
-	if !ok || id <= 0 {
+func (a *App) ticketMarkSeen(session context.Context, owner string, id int, updatedAt int64) {
+	if id <= 0 {
 		return
 	}
-	owner := ticketOwner(acct)
 	a.tkMu.Lock()
+	acct, ok := a.xboardAccount()
+	if session.Err() != nil || !ok || ticketOwner(acct) != owner {
+		a.tkMu.Unlock()
+		return
+	}
 	a.ticketLoadSeenLocked()
 	seen := a.tkSeen[owner]
 	if seen == nil {
@@ -323,9 +348,15 @@ func (a *App) ticketMarkSeen(id int, updatedAt int64) {
 // TicketDetail reads a ticket's messages and marks it read: opening it is
 // how the user sees an administrator's reply.
 func (a *App) TicketDetail(ctx context.Context, id int) (xboard.Ticket, []xboard.TicketMessage, error) {
+	session := a.xboardSessionContext()
+	var owner string
 	var ticket xboard.Ticket
 	var messages []xboard.TicketMessage
 	err := a.ticketCall(ctx, func(acct xboard.Account) error {
+		if session.Err() != nil {
+			return context.Canceled
+		}
+		owner = ticketOwner(acct)
 		t, m, ferr := xboard.FetchTicket(ctx, a.http, acct.PanelURL, acct.Token, id)
 		if ferr != nil {
 			return ferr
@@ -346,7 +377,10 @@ func (a *App) TicketDetail(ctx context.Context, id int) (xboard.Ticket, []xboard
 		}
 	}
 	ticket.Unread = false
-	a.ticketMarkSeen(id, updated)
+	a.ticketMarkSeen(session, owner, id, updated)
+	if session.Err() != nil {
+		return xboard.Ticket{}, nil, context.Canceled
+	}
 	return ticket, messages, nil
 }
 

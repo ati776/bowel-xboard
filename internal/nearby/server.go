@@ -61,7 +61,7 @@ var declinedWait = time.Minute
 const (
 	helloPath = "/nearby/v1/hello"
 	offerPath = "/nearby/v1/offer"
-	fromHead  = "X-大水牛Pro-From" // the sender's Device, JSON in base64url
+	fromHead  = "X-Bowel-From" // the sender's Device, JSON in base64url; ASCII only
 )
 
 // reply is an offer's answer as the sender reads it.

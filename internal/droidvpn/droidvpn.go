@@ -6,6 +6,14 @@ package droidvpn
 
 import "io"
 
+// PasswordVault protects XBoard passwords with an app-local Android Keystore key.
+//
+//mygo:native
+type PasswordVault interface {
+	Seal(plain []byte) ([]byte, error)
+	Open(blob []byte) ([]byte, error)
+}
+
 // VPN is Android's VpnService, as the app drives it.
 //
 //mygo:native

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -78,7 +79,7 @@ func TestNoticeFirstOpenAndSeenPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seen file: %v", err)
 	}
-	var stored map[string]map[string]bool
+	var stored map[string]map[string]int64
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		t.Fatalf("seen file JSON: %v", err)
 	}
@@ -139,5 +140,47 @@ func TestNoticeFirstOpenAndSeenPersistence(t *testing.T) {
 	}
 	if _, isNew := noticeViewsForTest(t, a2); !isNew {
 		t.Fatal("new account's notices were already marked seen")
+	}
+}
+
+func TestNoticeSeenEvictsOldest(t *testing.T) {
+	srv := noticeTestServer(t, &[]map[string]any{}, &sync.Mutex{})
+	defer srv.Close()
+	a, _ := ticketTestApp(t, srv)
+	acct, ok := a.xboardAccount()
+	if !ok {
+		t.Fatal("test account missing")
+	}
+	owner := ticketOwner(acct)
+	a.ntMu.Lock()
+	a.noticeLoadSeenLocked()
+	seen := map[string]int64{}
+	for i := 0; i < noticeSeenLimit+5; i++ {
+		key := fmt.Sprintf("old-%03d", i)
+		seen[key] = int64(i + 1)
+		a.ntSeenSeq = int64(i + 1)
+	}
+	a.ntSeen[owner] = seen
+	a.ntNotices = []xboard.Notice{{ID: 99, Title: "最新公告", Content: "内容", CreatedAt: 1700000000, UpdatedAt: 1700000000}}
+	a.ntMu.Unlock()
+	if err := a.noticeAck(); err != nil {
+		t.Fatal(err)
+	}
+	a.ntMu.Lock()
+	defer a.ntMu.Unlock()
+	got := a.ntSeen[owner]
+	if len(got) != noticeSeenLimit {
+		t.Fatalf("seen markers = %d, want %d", len(got), noticeSeenLimit)
+	}
+	for i := 0; i < 6; i++ {
+		if _, ok := got[fmt.Sprintf("old-%03d", i)]; ok {
+			t.Fatalf("old marker %d was not evicted", i)
+		}
+	}
+	if _, ok := got["old-006"]; !ok {
+		t.Fatal("newer old marker was evicted before older ones")
+	}
+	if _, ok := got[noticeFingerprint(a.ntNotices[0])]; !ok {
+		t.Fatal("new notice marker missing")
 	}
 }

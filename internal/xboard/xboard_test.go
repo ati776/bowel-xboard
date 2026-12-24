@@ -146,6 +146,50 @@ func TestLegacyAuthDataAndV2Subscribe(t *testing.T) {
 	}
 }
 
+func TestSubscribeFallsBackWhenV1IsHTML(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/user/getSubscribe", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<!doctype html><title>blocked</title>"))
+	})
+	mux.HandleFunc("/api/v2/user/getSubscribe", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"username":"v2user","u":1,"d":2,"transfer_enable":10,"subscribe_url":"/sub/v2"}}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	sub, info, err := FetchSubscription(context.Background(), srv.Client(), srv.URL, "Bearer tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sub != srv.URL+"/sub/v2" || info == nil || info.Username != "v2user" || info.TransferEnable != 10 {
+		t.Fatalf("v2 fallback = %q, %+v", sub, info)
+	}
+	got, err := FetchAccountInfo(context.Background(), srv.Client(), srv.URL, "Bearer tok")
+	if err != nil || got == nil || got.Username != "v2user" {
+		t.Fatalf("account info fallback = %+v, %v", got, err)
+	}
+}
+
+func TestSubscribeKeepsUnrecognisedErrorWhenFallbackFails(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/user/getSubscribe", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("<html>proxy error</html>"))
+	})
+	mux.HandleFunc("/api/v2/user/getSubscribe", func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	if _, _, err := FetchSubscription(context.Background(), srv.Client(), srv.URL, "Bearer tok"); err == nil || !strings.Contains(err.Error(), "无法识别") {
+		t.Fatalf("FetchSubscription error = %v", err)
+	}
+	if _, err := FetchAccountInfo(context.Background(), srv.Client(), srv.URL, "Bearer tok"); err == nil || !strings.Contains(err.Error(), "无法识别") {
+		t.Fatalf("FetchAccountInfo error = %v", err)
+	}
+}
+
 func TestStore(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)
@@ -159,6 +203,7 @@ func TestStore(t *testing.T) {
 	if err := s.Save(want); err != nil {
 		t.Fatal(err)
 	}
+	want.Password = "" // Only the remembered form may persist a password.
 	got, ok := s.Load()
 	if !ok || got != want {
 		t.Fatalf("Load = %+v, %v; want %+v", got, ok, want)

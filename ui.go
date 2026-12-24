@@ -100,7 +100,7 @@ type UI struct {
 	act    activityUI
 	prov   providersUI
 	setup  setupUI
-	xb     xboardUI   // the Xboard account form and dialog (ui_xboard.go)
+	xb     *xboardUI  // the Xboard account form and dialog (ui_xboard.go)
 	tk     ticketsUI  // the 工单 tab (ui_tickets.go)
 	pu     purchaseUI // the 购买 tab and site notices (ui_purchase.go)
 	guide  guideUI    // first-login desktop guide (ui_guide.go)

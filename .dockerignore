@@ -7,6 +7,8 @@
 !*.go
 !internal/
 !assets/flags/
+!assets/icon/bowel-1024.png
+!assets/logo/bull.png
 !CHANGELOG.md
 !mygo.json
 !LICENSE

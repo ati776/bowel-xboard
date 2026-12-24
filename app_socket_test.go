@@ -22,7 +22,7 @@ func TestSocketDir(t *testing.T) {
 	}
 	d := windowsDirs{home: `C:\Users\me`, roaming: `C:\Users\me\AppData\Roaming`, local: `C:\Users\me\AppData\Local`, temp: `C:\Users\me\AppData\Local\Temp`}
 	profile := `C:\Users\me\.bowel`
-	def := windowsSocketDir(`C:\Users\me\AppData\Roaming\bowel`, d)
+	def := windowsSocketDir(`C:\Users\me\AppData\Roaming\大水牛Pro`, d)
 	if filepath.Dir(def) != profile || len(filepath.Base(def)) != 8 {
 		t.Errorf("the default data folder's: %s", def)
 	}

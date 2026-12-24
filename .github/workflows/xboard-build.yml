@@ -45,12 +45,25 @@ jobs:
           XBOARD_PANEL: ${{ inputs.panel }}
         run: ./scripts/build-xboard.sh windows/amd64 "$XBOARD_PANEL" -skip-installer
 
+      - name: Package the portable build with core and resources
+        run: |
+          version="$(jq -r .version mygo.json)"
+          out="$RUNNER_TEMP/xboard-windows"
+          root="$out/大水牛Pro"
+          rm -rf "$out"
+          mkdir -p "$root"
+          cp -a build/windows-amd64/. "$root/"
+          mkdir -p out/windows
+          (cd "$out" && zip -qr "$GITHUB_WORKSPACE/out/windows/大水牛Pro-${version}-windows-amd64-portable.zip" "大水牛Pro")
+          (cd out/windows && sha256sum *.zip > SHA256SUMS-windows.txt)
+
       - uses: actions/upload-artifact@v7
         with:
           name: xboard-windows-amd64
           if-no-files-found: error
           path: |
-            build/windows-amd64/大水牛Pro.exe
+            out/windows/大水牛Pro-*-windows-amd64-portable.zip
+            out/windows/SHA256SUMS-windows.txt
 
   android:
     runs-on: ubuntu-latest

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -38,6 +39,9 @@ func asPicker(t *testing.T, to string, err error) *[]pickedFile {
 	t.Cleanup(func() { saveCopy = saved })
 	saveCopy = func(path, name string) (string, error) {
 		for p, want := range map[string]fs.FileMode{path: 0o600, filepath.Dir(path): 0o700} {
+			if runtime.GOOS == "windows" {
+				continue // Windows does not carry POSIX permission bits.
+			}
 			if st, err := os.Stat(p); err != nil {
 				t.Error(err)
 			} else if st.Mode().Perm() != want {

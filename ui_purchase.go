@@ -6,11 +6,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -48,10 +50,32 @@ type purchaseUI struct {
 	hint       *ui.Signal[string]
 	payment    *ui.Signal[paymentLook]
 	paid       *ui.Signal[bool]
+	subReady   *ui.Signal[bool] // set after the post-payment subscription refresh succeeds
 	poll       atomic.Int64
+	watch      *purchaseWatchHandle
 
 	// The site notice dialog on the home card.
 	noticeOpen *ui.Signal[bool]
+}
+
+// purchaseWatchHandle lets the UI thread cancel the polling goroutine of the
+// currently open order without a data race on a stop flag.
+type purchaseWatchHandle struct {
+	mu     sync.Mutex
+	cancel context.CancelFunc
+}
+
+func (h *purchaseWatchHandle) stop() {
+	if h == nil {
+		return
+	}
+	h.mu.Lock()
+	cancel := h.cancel
+	h.cancel = nil
+	h.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 func newPurchaseUI() purchaseUI {
@@ -72,6 +96,8 @@ func newPurchaseUI() purchaseUI {
 		hint:        ui.NewSignal(""),
 		payment:     ui.NewSignal(paymentLook{}),
 		paid:        ui.NewSignal(false),
+		subReady:    ui.NewSignal(false),
+		watch:       &purchaseWatchHandle{},
 		noticeOpen:  ui.NewSignal(false),
 	}
 }
@@ -162,23 +188,87 @@ func paymentIsLink(data string) bool {
 	return strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://")
 }
 
+// resetPurchaseSession forgets everything the signed-out or previous
+// account had open in the shop, including in-flight callbacks.
+func (u *UI) resetPurchaseSession() {
+	u.stopPurchaseWatch()
+	u.pu.buy.Set(false)
+	u.pu.refreshBusy.Set(false)
+	u.pu.refreshErr.Set("")
+	u.pu.planID.Set(0)
+	u.pu.planName.Set("")
+	u.pu.period.Set("")
+	u.pu.priceCents.Set(0)
+	u.pu.tradeNo.Set("")
+	u.pu.method.Set(0)
+	u.pu.busy.Set(false)
+	u.pu.checking.Set(false)
+	u.pu.cancelBusy.Set(false)
+	u.pu.actionErr.Set("")
+	u.pu.hint.Set("")
+	u.pu.payment.Set(paymentLook{})
+	u.pu.paid.Set(false)
+	u.pu.subReady.Set(false)
+	u.pu.noticeOpen.Set(false)
+}
+
+// purchaseTimeout bounds a shop request by both the caller's time limit and
+// the active Xboard session, so signing out cancels the old account's work.
+func (u *UI) purchaseTimeout(d time.Duration) (context.Context, context.CancelFunc) {
+	return u.purchaseTimeoutFrom(bg(), d)
+}
+
+// purchaseTimeoutFrom bounds a request by d, the caller's context and the
+// active Xboard session, so closing the dialog or signing out cancels it.
+func (u *UI) purchaseTimeoutFrom(parent context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(parent, d)
+	var stops []func() bool
+	if parent.Done() != nil {
+		stops = append(stops, context.AfterFunc(parent, cancel))
+	}
+	if u.app != nil {
+		if s := u.app.xboardSessionContext(); s != nil {
+			stops = append(stops, context.AfterFunc(s, cancel))
+		}
+	}
+	return ctx, func() {
+		for _, stop := range stops {
+			stop()
+		}
+		cancel()
+	}
+}
+
+// stopPurchaseWatch invalidates pending UI callbacks (through poll) and
+// cancels the current order's polling request.
+func (u *UI) stopPurchaseWatch() {
+	u.pu.poll.Add(1)
+	if u.pu.watch != nil {
+		u.pu.watch.stop()
+	}
+}
+
 // purchaseRefresh reloads plans, payment methods and orders from the panel.
 func (u *UI) purchaseRefresh() {
 	if u.app == nil || u.pu.refreshBusy.Peek() {
 		return
 	}
+	gen := u.xb.gen.Load()
 	u.pu.refreshBusy.Set(true)
 	u.pu.refreshErr.Set("")
 	go func() {
-		ctx, cancel := context.WithTimeout(bg(), 30*time.Second)
+		ctx, cancel := u.purchaseTimeout(30 * time.Second)
 		defer cancel()
 		err := u.app.refreshPurchase(ctx)
 		if u.win == nil {
 			return
 		}
 		u.win.Update(func() {
+			if u.xb.gen.Load() != gen {
+				return
+			}
 			u.pu.refreshBusy.Set(false)
-			if err != nil {
+			if err != nil && !errors.Is(err, context.Canceled) {
 				u.pu.refreshErr.Set(err.Error())
 			}
 		})
@@ -298,7 +388,8 @@ func (u *UI) purchasePhonePage(p *pal) {
 
 func purchaseViewKey(s Snapshot, refreshing bool, refreshErr string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%t|%t|%s|%s;", refreshing, s.PurchaseLoaded, s.PurchaseErr, refreshErr)
+	fmt.Fprintf(&b, "%t|%t|%s|%s|%t|%s|%t|%s|", refreshing, s.PurchaseLoaded, s.PurchaseErr, refreshErr,
+		s.PurchaseMethodsLoaded, s.PurchaseMethodsErr, s.PurchaseOrdersLoaded, s.PurchaseOrdersErr)
 	for _, pv := range s.Plans {
 		fmt.Fprintf(&b, "P%d|%s|%d|%d|%d|%s|", pv.ID, pv.Name, pv.TransferEnable, pv.DeviceLimit, pv.SpeedLimit, strings.Join(pv.Tags, ","))
 		for _, per := range pv.Periods {
@@ -325,8 +416,9 @@ func (u *UI) purchaseBody(p *pal, phone bool) {
 func (u *UI) purchaseScroll(p *pal, phone bool) {
 	s := u.snap.Peek()
 	refreshing := u.pu.refreshBusy.Peek()
-	loading := len(s.Plans) == 0 && len(s.Orders) == 0 && !s.PurchaseLoaded && refreshing
-	failed := len(s.Plans) == 0 && len(s.Orders) == 0 && s.PurchaseErr != "" && !refreshing
+	allErr := purchaseSectionsError(s)
+	loading := len(s.Plans) == 0 && len(s.Orders) == 0 && !s.PurchaseLoaded && !s.PurchaseOrdersLoaded && allErr == "" && !refreshing
+	failed := len(s.Plans) == 0 && len(s.Orders) == 0 && allErr != "" && !refreshing
 
 	wrap := func(body func()) {
 		if phone {
@@ -348,7 +440,7 @@ func (u *UI) purchaseScroll(p *pal, phone bool) {
 		case failed:
 			ui.Column().Style(style.Grow(1), style.Basis(0), style.Align(style.Center), style.Justify(style.Center), style.Gap(space3), style.Padding(space4, paneX)).Children(func() {
 				ui.Text(i18n.T("读取购买信息失败", "Couldn't load the shop")).Style(style.FontSize(textSection), style.FontWeight(600), style.TextColor(p.ink))
-				ui.Text(s.PurchaseErr).Style(style.FontSize(textBody), style.LineHeight(leadText), style.TextColor(p.signal), style.Align(style.Center))
+				ui.Text(allErr).Style(style.FontSize(textBody), style.LineHeight(leadText), style.TextColor(p.signal), style.Align(style.Center))
 				var b ui.Element
 				if phone {
 					b = phoneBtn(p, i18n.T("重试", "Try again"), false).Key("purchase-retry")
@@ -368,11 +460,43 @@ func (u *UI) purchaseScroll(p *pal, phone bool) {
 			}
 			ui.ScrollView().Key("purchase-scroll").Style(style.Grow(1), style.Basis(0), style.MinHeight(0)).Children(func() {
 				ui.Column().Style(style.Padding(padTop, padX, space4, padX), style.Gap(gap)).Children(func() {
+					if allErr != "" && (len(s.Plans) > 0 || len(s.Orders) > 0) {
+						purchaseSectionErrorBanner(p, phone, allErr, u.purchaseRefresh)
+					}
 					u.purchasePlans(p, phone, s)
 					u.purchaseOrders(p, phone, s)
 				})
 			})
 		}
+	})
+}
+
+// purchaseSectionsError joins the per-section load errors, so one failed
+// request never hides data that another section loaded successfully.
+func purchaseSectionsError(s Snapshot) string {
+	parts := make([]string, 0, 3)
+	if s.PurchaseErr != "" {
+		parts = append(parts, i18n.T("套餐加载失败：", "Plans failed to load: ")+s.PurchaseErr)
+	}
+	if s.PurchaseMethodsErr != "" {
+		parts = append(parts, i18n.T("支付方式加载失败：", "Payment methods failed to load: ")+s.PurchaseMethodsErr)
+	}
+	if s.PurchaseOrdersErr != "" {
+		parts = append(parts, i18n.T("订单加载失败：", "Orders failed to load: ")+s.PurchaseOrdersErr)
+	}
+	return strings.Join(parts, "\n")
+}
+
+func purchaseSectionErrorBanner(p *pal, phone bool, msg string, retry func()) {
+	ui.Column().Style(style.Gap(space2), style.Padding(space2, space3), style.Background(p.card), style.Radius(p.r(radiusCard)), style.BorderWidth(1), style.BorderColor(p.signal.Mix(p.card, .6))).Children(func() {
+		ui.Text(msg).Style(style.FontSize(textMeta), style.LineHeight(leadText), style.TextColor(p.signal))
+		var b ui.Element
+		if phone {
+			b = phoneBtnSmall(p, i18n.T("重试", "Try again")).Key("purchase-section-retry")
+		} else {
+			b = button(p, i18n.T("重试", "Try again"), ctlPlain, ctlS).Key("purchase-section-retry")
+		}
+		b.OnClick(retry)
 	})
 }
 
@@ -387,13 +511,15 @@ func purchaseSectionTitle(p *pal, s string, phone bool) ui.Element {
 func (u *UI) purchasePlans(p *pal, phone bool, s Snapshot) {
 	ui.Row().Style(style.Align(style.Center), style.Gap(space2)).Children(func() {
 		purchaseSectionTitle(p, i18n.T("订阅套餐", "Plans"), phone).Style(style.Grow(1))
-		ui.Show(func() bool { return s.PurchaseErr != "" && (len(s.Plans) > 0 || len(s.Orders) > 0) }, func() {
+		ui.Show(func() bool { return s.PurchaseErr != "" && s.PurchaseLoaded && len(s.Plans) > 0 }, func() {
 			ui.Text(s.PurchaseErr).Style(style.FontSize(textMeta), style.TextColor(p.signal), style.MaxLines(1), style.Ellipsis("…"))
 		})
 	})
 	if len(s.Plans) == 0 {
 		msg := i18n.T("暂无可用套餐", "No plans available")
-		if !s.PurchaseLoaded {
+		if s.PurchaseErr != "" {
+			msg = i18n.T("套餐读取失败", "Couldn't load plans")
+		} else if !s.PurchaseLoaded {
 			msg = i18n.T("正在读取套餐…", "Loading plans…")
 		}
 		ui.Column().Style(style.Padding(space4, 0), style.Align(style.Center)).Children(func() {
@@ -567,7 +693,7 @@ func (u *UI) purchaseOpen(planID int, period, name string, priceCents int) {
 	if len(methods) > 0 {
 		method = methods[0].ID
 	}
-	u.pu.poll.Add(1)
+	u.stopPurchaseWatch()
 	u.pu.planID.Set(planID)
 	u.pu.planName.Set(name)
 	u.pu.period.Set(period)
@@ -581,6 +707,7 @@ func (u *UI) purchaseOpen(planID int, period, name string, priceCents int) {
 	u.pu.hint.Set("")
 	u.pu.payment.Set(paymentLook{})
 	u.pu.paid.Set(false)
+	u.pu.subReady.Set(false)
 	u.pu.buy.Set(true)
 }
 
@@ -590,7 +717,7 @@ func (u *UI) purchaseOpenOrder(o OrderView) {
 	if len(methods) > 0 {
 		method = methods[0].ID
 	}
-	u.pu.poll.Add(1)
+	u.stopPurchaseWatch()
 	u.pu.planID.Set(0)
 	u.pu.planName.Set(o.PlanName)
 	u.pu.period.Set(o.Period)
@@ -604,27 +731,29 @@ func (u *UI) purchaseOpenOrder(o OrderView) {
 	u.pu.hint.Set("")
 	u.pu.payment.Set(paymentLook{})
 	u.pu.paid.Set(false)
+	u.pu.subReady.Set(false)
 	u.pu.buy.Set(true)
+	gen := u.xb.gen.Load()
 	go func() {
-		ctx, cancel := context.WithTimeout(bg(), 30*time.Second)
+		ctx, cancel := u.purchaseTimeout(30 * time.Second)
 		defer cancel()
 		status, err := u.app.purchaseCheck(ctx, o.TradeNo)
 		if u.win == nil {
 			return
 		}
 		u.win.Update(func() {
-			if !u.pu.buy.Peek() || u.pu.tradeNo.Peek() != o.TradeNo {
+			if u.xb.gen.Load() != gen || !u.pu.buy.Peek() || u.pu.tradeNo.Peek() != o.TradeNo {
 				return
 			}
 			if err == nil && status == xboard.OrderCompleted {
-				u.pu.paid.Set(true)
+				u.finishPayment(o.TradeNo, gen, false)
 			}
 		})
 	}()
 }
 
 func (u *UI) purchaseClose() {
-	u.pu.poll.Add(1)
+	u.stopPurchaseWatch()
 	u.pu.buy.Set(false)
 	u.pu.busy.Set(false)
 	u.pu.checking.Set(false)
@@ -635,10 +764,12 @@ func (u *UI) purchaseClose() {
 func (u *UI) purchaseBuyKey() string {
 	pay := u.pu.payment.Get()
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d|%s|%s|%d|%s|%d|%t|%t|%t|%t|%s|%s|%t|%d|%s|", u.pu.planID.Get(), u.pu.planName.Get(), u.pu.period.Get(), u.pu.priceCents.Get(),
-		u.pu.tradeNo.Get(), u.pu.method.Get(), u.pu.busy.Get(), u.pu.checking.Get(), u.pu.cancelBusy.Get(), u.pu.paid.Get(), u.pu.actionErr.Get(), u.pu.hint.Get(), pay.ok, pay.typ, pay.data)
-	for _, m := range u.snap.Get().PaymentMethods {
-		fmt.Fprintf(&b, "M%d|%s|%s;", m.ID, m.Name, m.Payment)
+	fmt.Fprintf(&b, "%d|%s|%s|%d|%s|%d|%t|%t|%t|%t|%t|%s|%s|%t|%d|%s|", u.pu.planID.Get(), u.pu.planName.Get(), u.pu.period.Get(), u.pu.priceCents.Get(),
+		u.pu.tradeNo.Get(), u.pu.method.Get(), u.pu.busy.Get(), u.pu.checking.Get(), u.pu.cancelBusy.Get(), u.pu.paid.Get(), u.pu.subReady.Get(), u.pu.actionErr.Get(), u.pu.hint.Get(), pay.ok, pay.typ, pay.data)
+	sn := u.snap.Get()
+	fmt.Fprintf(&b, "ME|%s|", sn.PurchaseMethodsErr)
+	for _, m := range sn.PaymentMethods {
+		fmt.Fprintf(&b, "M%d|%s|%s|%g|%g;", m.ID, m.Name, m.Payment, m.FeeFixed, m.FeePercent)
 	}
 	return b.String()
 }
@@ -655,10 +786,20 @@ func (u *UI) purchaseBuyDialog(p *pal) {
 }
 
 func (u *UI) purchaseMethods(p *pal) {
-	methods := u.snap.Peek().PaymentMethods
+	sn := u.snap.Peek()
+	methods := sn.PaymentMethods
 	u.xbCaption(p, i18n.T("支付方式", "Payment method"))
+	if sn.PurchaseMethodsErr != "" {
+		ui.Column().Style(style.Gap(space2)).Children(func() {
+			ui.Text(i18n.T("支付方式加载失败：", "Payment methods failed to load: ")+sn.PurchaseMethodsErr).Style(style.FontSize(textMeta), style.LineHeight(leadText), style.TextColor(p.signal))
+			b := button(p, i18n.T("重试", "Try again"), ctlPlain, ctlS).Key("purchase-methods-retry")
+			b.OnClick(u.purchaseRefresh)
+		})
+	}
 	if len(methods) == 0 {
-		ui.Text(i18n.T("当前没有可用的支付方式。", "No payment method is available right now.")).Style(style.FontSize(textMeta), style.TextColor(p.signal))
+		if sn.PurchaseMethodsErr == "" {
+			ui.Text(i18n.T("当前没有可用的支付方式。", "No payment method is available right now.")).Style(style.FontSize(textMeta), style.TextColor(p.signal))
+		}
 		return
 	}
 	ui.Column().Style(style.Gap(space2)).Children(func() {
@@ -726,11 +867,27 @@ func (u *UI) purchaseBuyBody(p *pal) {
 	}
 
 	if paid {
+		subReady := u.pu.subReady.Peek()
+		errText := u.pu.actionErr.Peek()
 		ui.Column().Style(style.Gap(space2), style.Padding(space2, 0)).Children(func() {
 			ui.Text(i18n.T("支付成功", "Payment successful")).Style(style.FontSize(textSection), style.FontWeight(600), style.TextColor(p.good))
-			ui.Text(i18n.T("订阅已生效，账户流量与到期时间会自动刷新。", "Your subscription is active; traffic and expiry refresh automatically.")).Style(style.FontSize(textBody), style.LineHeight(leadText), style.TextColor(p.ink2))
+			switch {
+			case subReady:
+				ui.Text(i18n.T("订阅更新完成，账户流量与到期时间已刷新。", "Subscription updated; traffic and expiry are now up to date.")).Style(style.FontSize(textBody), style.LineHeight(leadText), style.TextColor(p.ink2))
+			case errText != "":
+				ui.Text(i18n.T("订阅刷新失败，请重试。", "Couldn't refresh your subscription. Please try again.")).Style(style.FontSize(textBody), style.LineHeight(leadText), style.TextColor(p.signal))
+				ui.Text(errText).Style(style.FontSize(textMeta), style.LineHeight(leadText), style.TextColor(p.signal))
+			default:
+				ui.Text(i18n.T("正在更新订阅…", "Updating your subscription…")).Style(style.FontSize(textBody), style.LineHeight(leadText), style.TextColor(p.ink2))
+			}
 		})
 		dialogFoot(func() {
+			if !subReady && errText != "" {
+				retry := button(p, i18n.T("重试更新订阅", "Retry subscription update"), ctlPlain, ctlM).Key("purchase-retry-refresh")
+				retry.OnClick(func() {
+					u.startPaidRefresh(tradeNo, u.xb.gen.Load(), false)
+				})
+			}
 			b := button(p, i18n.T("完成", "Done"), ctlPrimary, ctlM).Key("purchase-done")
 			b.OnClick(func() {
 				u.purchaseClose()
@@ -890,13 +1047,19 @@ func (u *UI) purchaseSubmit() {
 	if u.app == nil || u.pu.busy.Peek() {
 		return
 	}
+	tradeNo := u.pu.tradeNo.Peek()
+	planID, period, method := u.pu.planID.Peek(), u.pu.period.Peek(), u.pu.method.Peek()
+	if !u.paymentMethodKnown(method) {
+		u.pu.actionErr.Set(i18n.T("请先选择可用的支付方式", "Choose an available payment method first"))
+		return
+	}
 	u.pu.busy.Set(true)
 	u.pu.actionErr.Set("")
 	u.pu.hint.Set("")
-	tradeNo := u.pu.tradeNo.Peek()
-	planID, period, method := u.pu.planID.Peek(), u.pu.period.Peek(), u.pu.method.Peek()
+	u.stopPurchaseWatch()
+	gen := u.xb.gen.Load()
 	go func() {
-		ctx, cancel := context.WithTimeout(bg(), 45*time.Second)
+		ctx, cancel := u.purchaseTimeout(45 * time.Second)
 		defer cancel()
 		var (
 			no  string
@@ -913,20 +1076,31 @@ func (u *UI) purchaseSubmit() {
 			return
 		}
 		u.win.Update(func() {
+			if u.xb.gen.Load() != gen {
+				return
+			}
 			u.pu.busy.Set(false)
 			if no != "" {
 				u.pu.tradeNo.Set(no)
 			}
 			if err != nil {
-				u.pu.actionErr.Set(err.Error())
-				return
-			}
-			if res.Type == -1 {
-				u.pu.paid.Set(true)
-				u.pu.payment.Set(paymentLook{ok: true, typ: res.Type, data: res.Data})
+				if !errors.Is(err, context.Canceled) {
+					u.pu.actionErr.Set(err.Error())
+				}
 				return
 			}
 			u.pu.payment.Set(paymentLook{ok: true, typ: res.Type, data: res.Data})
+			if res.Type == -1 {
+				if no != "" {
+					u.finishPayment(no, gen, true)
+				} else {
+					u.pu.paid.Set(true)
+					u.pu.subReady.Set(false)
+					u.pu.actionErr.Set(i18n.T("无法确认订单信息，请稍后在订单记录中查看。", "Couldn't confirm the order; check your order history in a moment."))
+				}
+				return
+			}
+			u.pu.hint.Set(i18n.T("正在等待支付完成，支付成功后会自动刷新订阅。", "Waiting for payment; your subscription refreshes automatically once it completes."))
 			if no != "" {
 				u.purchaseWatch(no)
 			}
@@ -934,31 +1108,58 @@ func (u *UI) purchaseSubmit() {
 	}()
 }
 
+// paymentMethodKnown checks the selected method against the payment methods
+// currently shown to the user, so the dialog can fail before creating an
+// order the panel would reject.
+func (u *UI) paymentMethodKnown(methodID int) bool {
+	if methodID <= 0 {
+		return false
+	}
+	for _, m := range u.snap.Get().PaymentMethods {
+		if m.ID == methodID {
+			return true
+		}
+	}
+	return false
+}
+
 // purchaseWatch asks the panel for the order's status every 3 seconds while
-// the pay dialog stays open, stopping once it is paid, canceled or closed.
+// the pay dialog stays open. The watch's context is cancelled by closing the
+// dialog, starting another order, signing out or finishing payment; all UI
+// updates check the current generation and trade number.
 func (u *UI) purchaseWatch(tradeNo string) {
-	seq := u.pu.poll.Add(1)
+	u.stopPurchaseWatch()
+	seq := u.pu.poll.Load()
+	gen := u.xb.gen.Load()
+	watchCtx, cancelWatch := context.WithCancel(bg())
+	if u.pu.watch == nil {
+		u.pu.watch = &purchaseWatchHandle{}
+	}
+	u.pu.watch.mu.Lock()
+	u.pu.watch.cancel = cancelWatch
+	u.pu.watch.mu.Unlock()
 	go func() {
+		defer cancelWatch()
 		ticker := time.NewTicker(3 * time.Second)
 		defer ticker.Stop()
 		deadline := time.NewTimer(5 * time.Minute)
 		defer deadline.Stop()
 		for {
 			select {
+			case <-watchCtx.Done():
+				return
 			case <-ticker.C:
 			case <-deadline.C:
 				return
 			}
-			ctx, cancel := context.WithTimeout(bg(), 20*time.Second)
+			ctx, cancel := u.purchaseTimeoutFrom(watchCtx, 20*time.Second)
 			status, err := u.app.purchaseCheck(ctx, tradeNo)
 			cancel()
-			if u.win == nil {
+			if watchCtx.Err() != nil || u.win == nil {
 				return
 			}
-			stop := false
 			u.win.Update(func() {
-				if u.pu.poll.Load() != seq || !u.pu.buy.Peek() || u.pu.tradeNo.Peek() != tradeNo {
-					stop = true
+				if watchCtx.Err() != nil || u.xb.gen.Load() != gen || u.pu.poll.Load() != seq || !u.pu.buy.Peek() || u.pu.tradeNo.Peek() != tradeNo {
 					return
 				}
 				if err != nil {
@@ -966,19 +1167,68 @@ func (u *UI) purchaseWatch(tradeNo string) {
 				}
 				switch status {
 				case xboard.OrderCompleted:
-					u.pu.paid.Set(true)
-					u.pu.checking.Set(false)
-					u.pu.actionErr.Set("")
-					stop = true
+					u.finishPayment(tradeNo, gen, false)
 				case xboard.OrderCanceled:
 					u.pu.actionErr.Set(i18n.T("订单已取消。", "The order was canceled."))
-					stop = true
+					u.pu.hint.Set("")
+					u.stopPurchaseWatch()
 				}
 			})
-			if stop {
+		}
+	}()
+}
+
+// finishPayment runs on the UI thread when an order is confirmed paid. It
+// stops polling, shows the confirming/updating state and starts refreshing the
+// account and subscription; subReady becomes true only after that succeeds.
+func (u *UI) finishPayment(tradeNo string, gen int64, verify bool) {
+	if u.xb.gen.Load() != gen || u.pu.tradeNo.Peek() != tradeNo || !u.pu.buy.Peek() {
+		return
+	}
+	u.stopPurchaseWatch()
+	u.pu.busy.Set(false)
+	u.pu.checking.Set(false)
+	u.pu.cancelBusy.Set(false)
+	u.pu.hint.Set("")
+	u.pu.actionErr.Set("")
+	u.pu.paid.Set(true)
+	u.pu.subReady.Set(false)
+	u.startPaidRefresh(tradeNo, gen, verify)
+}
+
+// startPaidRefresh refreshes the account, subscription and orders after
+// payment. It is started by finishPayment and by the retry button.
+func (u *UI) startPaidRefresh(tradeNo string, gen int64, verify bool) {
+	if u.app == nil || u.win == nil || tradeNo == "" {
+		return
+	}
+	u.pu.subReady.Set(false)
+	u.pu.actionErr.Set("")
+	go func() {
+		ctx, cancel := u.purchaseTimeout(60 * time.Second)
+		defer cancel()
+		var err error
+		if verify {
+			err = u.app.purchaseVerifyAndRefresh(ctx, tradeNo)
+		} else {
+			err = u.app.purchaseAfterPaid(ctx)
+		}
+		if u.win == nil {
+			return
+		}
+		u.win.Update(func() {
+			if u.xb.gen.Load() != gen || !u.pu.buy.Peek() || !u.pu.paid.Peek() || u.pu.tradeNo.Peek() != tradeNo {
 				return
 			}
-		}
+			if err != nil {
+				if !errors.Is(err, context.Canceled) {
+					u.pu.actionErr.Set(err.Error())
+				}
+				return
+			}
+			u.pu.actionErr.Set("")
+			u.pu.subReady.Set(true)
+		})
 	}()
 }
 
@@ -989,33 +1239,43 @@ func (u *UI) purchaseCheckNow() {
 	}
 	u.pu.checking.Set(true)
 	u.pu.actionErr.Set("")
-	u.pu.hint.Set("")
+	u.pu.hint.Set(i18n.T("正在确认支付状态…", "Checking payment status…"))
+	gen := u.xb.gen.Load()
 	go func() {
-		ctx, cancel := context.WithTimeout(bg(), 30*time.Second)
+		ctx, cancel := u.purchaseTimeout(30 * time.Second)
 		defer cancel()
 		status, err := u.app.purchaseCheck(ctx, tradeNo)
 		if u.win == nil {
 			return
 		}
 		u.win.Update(func() {
-			u.pu.checking.Set(false)
+			if u.xb.gen.Load() != gen || !u.pu.buy.Peek() {
+				return
+			}
 			if u.pu.tradeNo.Peek() != tradeNo {
+				u.pu.checking.Set(false)
 				return
 			}
 			if err != nil {
-				u.pu.actionErr.Set(err.Error())
+				u.pu.checking.Set(false)
+				u.pu.hint.Set("")
+				if !errors.Is(err, context.Canceled) {
+					u.pu.actionErr.Set(err.Error())
+				}
 				return
 			}
 			switch status {
 			case xboard.OrderCompleted:
-				u.pu.paid.Set(true)
-				u.pu.hint.Set("")
-				u.purchaseRefresh()
+				u.finishPayment(tradeNo, gen, false)
 			case xboard.OrderCanceled:
+				u.pu.checking.Set(false)
+				u.pu.hint.Set("")
 				u.pu.actionErr.Set(i18n.T("订单已取消。", "The order was canceled."))
 			case xboard.OrderPending:
+				u.pu.checking.Set(false)
 				u.pu.hint.Set(i18n.T("尚未检测到支付完成，请稍候再试。", "Payment hasn't arrived yet; try again in a moment."))
 			default:
+				u.pu.checking.Set(false)
 				u.pu.hint.Set(i18n.T("订单处理中，请稍候。", "The order is being processed; please wait."))
 			}
 		})
@@ -1030,17 +1290,23 @@ func (u *UI) purchaseCancelOrder(after func()) {
 	u.pu.cancelBusy.Set(true)
 	u.pu.actionErr.Set("")
 	u.pu.hint.Set("")
+	gen := u.xb.gen.Load()
 	go func() {
-		ctx, cancel := context.WithTimeout(bg(), 30*time.Second)
+		ctx, cancel := u.purchaseTimeout(30 * time.Second)
 		defer cancel()
 		err := u.app.purchaseCancel(ctx, tradeNo)
 		if u.win == nil {
 			return
 		}
 		u.win.Update(func() {
+			if u.xb.gen.Load() != gen {
+				return
+			}
 			u.pu.cancelBusy.Set(false)
 			if err != nil {
-				u.pu.actionErr.Set(err.Error())
+				if !errors.Is(err, context.Canceled) {
+					u.pu.actionErr.Set(err.Error())
+				}
 				return
 			}
 			u.purchaseClose()
@@ -1128,7 +1394,7 @@ func noticePopupPlatform(goos string) bool {
 }
 
 func (u *UI) noticeAutoOn() bool {
-	if !noticePopupPlatform(nativeGuideOS) || u.setup.on.Get() || u.guide.step.Peek() != 0 {
+	if !noticePopupPlatform(nativeGuideOS) || u.setup.on.Get() || u.guide.step.Get() != 0 {
 		return false
 	}
 	s := u.snap.Get()

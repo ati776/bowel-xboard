@@ -97,3 +97,18 @@ func TestNoticeNoAutoPopupOnWebOrSeen(t *testing.T) {
 		t.Fatal("manual notice dialog did not open")
 	}
 }
+
+func TestNoticeAutoPopupWaitsForGuide(t *testing.T) {
+	u := noticeFixtureUI(t, "windows")
+	u.guide.step.Set(1)
+	tt := boardTester(u, 1060, 760)
+	tt.Advance(100 * time.Millisecond)
+	if u.pu.noticeOpen.Peek() {
+		t.Fatal("notice popup opened while the guide was still active")
+	}
+	u.guide.step.Set(0)
+	tt.Advance(100 * time.Millisecond)
+	if !u.pu.noticeOpen.Peek() {
+		t.Fatal("notice popup did not open after the guide finished")
+	}
+}

@@ -139,6 +139,33 @@ func TestWinServiceForget(t *testing.T) {
 	}
 }
 
+func TestWinSettingsMixedEndpoints(t *testing.T) {
+	// WinINet has one switch for all proxy kinds. A stale endpoint that is
+	// off must not be brought back just because another kind is enabled.
+	sv := Service{
+		Web:    Endpoint{On: false, Host: "10.0.0.1", Port: 8080},
+		Secure: Endpoint{On: true, Host: "127.0.0.1", Port: 7899},
+		Socks:  Endpoint{On: false, Host: "10.0.0.2", Port: 1080},
+	}
+	got := sv.winSettings()
+	if got.flags&winProxy == 0 || got.server != "https=127.0.0.1:7899" {
+		t.Fatalf("mixed endpoints = %+v, want only the enabled HTTPS proxy", got)
+	}
+	// Two enabled kinds stay in their slots, and none enabled keeps the
+	// stored address with the switch off.
+	sv.Secure.On, sv.Web.On = false, true
+	sv.Socks.On = true
+	got = sv.winSettings()
+	if got.server != "http=10.0.0.1:8080;socks=10.0.0.2:1080" {
+		t.Fatalf("two enabled endpoints server = %q", got.server)
+	}
+	sv.Web.On, sv.Socks.On = false, false
+	got = sv.winSettings()
+	if got.flags&winProxy != 0 || got.server != "http=10.0.0.1:8080;https=127.0.0.1:7899;socks=10.0.0.2:1080" {
+		t.Fatalf("no enabled endpoints = %+v", got)
+	}
+}
+
 func TestWinServiceTurnOffDead(t *testing.T) {
 	// The address and bypass list stay; only the switch goes off.
 	saved := Saved{Services: []Service{winService(winSettings{flags: winDirect | winProxy, server: "127.0.0.1:7890", override: "localhost;<local>"})}}

@@ -41,6 +41,17 @@ func (a *App) runningApps() []appChoice {
 // androidApps lists launcher apps for both app rules and VPN exclusions.
 var androidApps func() []droidvpn.App
 
+// androidAskApps asks Android for its installed-apps permission (on ROMs
+// that make it a runtime permission). It is nil elsewhere and is called only
+// when the user opens app rules or the VPN exclusion list.
+var androidAskApps func()
+
+func askAndroidApps() {
+	if androidAskApps != nil {
+		androidAskApps()
+	}
+}
+
 // androidAppIcon is the icon of an Android package, a PNG of px by px
 // pixels, nil where there are no Android apps.
 var androidAppIcon func(pkg string, px int) []byte

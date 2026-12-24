@@ -43,6 +43,7 @@ func (u *UI) loadApps() {
 		return
 	}
 	pk.busy = true
+	askAndroidApps()
 	tried := make(map[string]bool, len(pk.tried))
 	for b := range pk.tried {
 		tried[b] = true

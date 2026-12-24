@@ -64,8 +64,8 @@ type xboardUI struct {
 	relogin *ui.Signal[bool]
 }
 
-func newXboardUI(a *App) xboardUI {
-	x := xboardUI{
+func newXboardUI(a *App) *xboardUI {
+	x := &xboardUI{
 		panel:              ui.NewSignal(xboardDefaultPanel),
 		email:              ui.NewSignal(""),
 		password:           ui.NewSignal(""),
@@ -118,8 +118,9 @@ func (x *xboardUI) fill(acct xboard.Account) {
 	if acct.PanelURL != "" {
 		x.panel.Set(acct.PanelURL)
 	}
-	x.email.Set(acct.Email)
-	x.password.Set(acct.Password)
+	if acct.Email != "" {
+		x.email.Set(acct.Email)
+	}
 }
 
 // xbApplyAccount shows acct as the signed-in account. Main thread.
@@ -186,7 +187,7 @@ func (u *UI) xbSetupLogin(p *pal) {
 	})
 	ui.Show(func() bool { return u.xb.mode.Get() == xbModeLogin }, func() {
 		ui.Row().Style(style.Margin(12, 2, 0, 2), style.Gap(14), style.Align(style.Center), style.Wrap(true)).Children(func() {
-			u.xbLink(p, "xb-manual", i18n.T("仅限好友推荐，请勿宣传。", "Friends' recommendation only; please do not promote."), func() {
+			u.xbLink(p, "xb-manual", i18n.T("没有面板账号？手动添加订阅链接", "No panel account? Add a subscription link manually"), func() {
 				u.xb.err.Set("")
 				u.xb.manual.Set(true)
 			})
@@ -220,7 +221,7 @@ func (u *UI) xbFormRow(p *pal, key, label, busyLabel string, fn func()) {
 func (u *UI) xbFormButton(p *pal, key, label, busyLabel string, busy *ui.Signal[bool], full bool, fn func()) {
 	h := float32(ctlL)
 	if onPhone() {
-		h = ctlTouch
+		h = 48
 	}
 	ui.DynamicOn(busy.Get, func(on bool) {
 		word := label
@@ -302,17 +303,24 @@ func (u *UI) xbSaveLoginChanged() {
 	if !save {
 		password = ""
 	}
-	_ = u.app.xboardRememberLogin(panel, email, password, save)
+	if err := u.app.xboardRememberLogin(panel, email, password, save); err != nil {
+		// Never leave the box checked when the password could not be
+		// protected; fall back to not remembering it.
+		u.xb.saveLogin.Set(false)
+		_ = u.app.xboardRememberLogin(panel, email, "", false)
+		u.xb.err.Set(err.Error())
+	}
 }
 
-func (u *UI) xbRememberLogin(panel, email, password string, save bool) {
+// xbRememberLogin persists the sign-in form after a password reset.
+func (u *UI) xbRememberLogin(panel, email, password string, save bool) error {
 	if u.app == nil {
-		return
+		return nil
 	}
 	if !save {
 		password = ""
 	}
-	_ = u.app.xboardRememberLogin(panel, email, password, save)
+	return u.app.xboardRememberLogin(panel, email, password, save)
 }
 
 // xbQuips are short proverbs and jokes shown while a first sign-in waits
@@ -388,6 +396,9 @@ func (u *UI) xbSendButton(p *pal, email *ui.Signal[string], key string) {
 			word = i18n.T("发送中…", "Sending…")
 		}
 		b := button(p, word, ctlPlain, ctlM).Key(key)
+		if onPhone() {
+			b.Style(style.MinHeight(48))
+		}
 		if busy {
 			b.Disabled(true).Busy(true)
 		}
@@ -402,7 +413,7 @@ func (u *UI) xbSendButton(p *pal, email *ui.Signal[string], key string) {
 // xbFields is the account and password fields of an Xboard sign-in.
 // focus puts the cursor in the first empty one.
 func (u *UI) xbFields(p *pal, focus, autoOn bool) {
-	x := &u.xb
+	x := u.xb
 	submit := func() { u.xbLogin(autoOn) }
 	ui.Column().Style(style.Gap(10)).Children(func() {
 		u.xbCaption(p, i18n.T("账号", "Account"))
@@ -435,7 +446,7 @@ func (u *UI) xbFields(p *pal, focus, autoOn bool) {
 // panel's register endpoint; a successful registration is signed in by
 // xbRegister.
 func (u *UI) xbRegisterFields(p *pal, focus bool) {
-	x := &u.xb
+	x := u.xb
 	submit := func() { u.xbRegister() }
 	emailEmpty := strings.TrimSpace(x.regEmail.Peek()) == ""
 	codeEmpty := strings.TrimSpace(x.regCode.Peek()) == ""
@@ -453,7 +464,7 @@ func (u *UI) xbRegisterFields(p *pal, focus bool) {
 
 // xbForgetFields is the in-app password reset form.
 func (u *UI) xbForgetFields(p *pal, focus bool) {
-	x := &u.xb
+	x := u.xb
 	submit := func() { u.xbResetPassword() }
 	emailEmpty := strings.TrimSpace(x.forgetEmail.Peek()) == ""
 	codeEmpty := strings.TrimSpace(x.forgetCode.Peek()) == ""
@@ -475,6 +486,9 @@ func (u *UI) xbCaption(p *pal, s string) {
 // xbLink is a quiet underlined word that does something.
 func (u *UI) xbLink(p *pal, key, label string, fn func()) {
 	b := ui.ButtonBase().Key(key).Style(style.Padding(2, 0)).OnClick(fn)
+	if onPhone() {
+		b.Style(style.MinHeight(48), style.Padding(6, 0))
+	}
 	b.Children(func() {
 		ui.Text(label).Style(style.FontSize(textBody), style.TextColor(p.mute), style.Underline(true)).Style(style.GroupHover(style.TextColor(p.ink)))
 	})
@@ -560,13 +574,14 @@ func (u *UI) xbRegister() {
 	u.xbStartQuips()
 	gen := u.xb.gen.Load()
 	autoOn := !u.xb.dlg.Peek()
+	remember := u.xb.saveLogin.Peek()
 	go func() {
 		ctx, cancel := context.WithTimeout(bg(), 60*time.Second)
 		defer cancel()
 		err := xboard.Register(ctx, u.app.http, panel, email, password, code, invite)
 		var acct xboard.Account
 		if err == nil {
-			acct, err = u.app.xboardSignIn(ctx, panel, email, password, true)
+			acct, err = u.app.xboardSignIn(ctx, panel, email, password, remember)
 		}
 		if u.win == nil {
 			return
@@ -576,15 +591,24 @@ func (u *UI) xbRegister() {
 				return
 			}
 			u.xb.busy.Set(false)
-			if err != nil {
+			if err != nil && acct.Token == "" {
 				u.xb.err.Set(err.Error())
 				return
 			}
+			// A successful sign-in starts a new account session: callbacks
+			// left over from the old one must not write into it.
+			u.xb.gen.Add(1)
+			u.resetTicketSession()
+			u.resetPurchaseSession()
+			u.subUpd.Set(false)
+			u.subMsg.Set("")
 			u.xbApplyAccount(acct)
-			u.xbRememberLogin(acct.PanelURL, acct.Email, password, u.xb.saveLogin.Peek())
+			if pref, ok := u.app.xboardSavedLogin(); ok {
+				u.xb.saveLogin.Set(pref.Save)
+			}
 			u.xb.showPassword.Set(false)
 			u.xb.showRegPassword.Set(false)
-			u.xb.lastErr.Set("")
+			u.xb.lastErr.Set(u.app.xboardLastErr())
 			u.xb.mode.Set(xbModeLogin)
 			u.xb.regPassword.Set("")
 			u.xb.regCode.Set("")
@@ -592,10 +616,14 @@ func (u *UI) xbRegister() {
 			if autoOn {
 				u.setupLeave()
 				u.armGuide()
+			} else {
+				u.xb.dlg.Set(false)
+				u.armGuide()
+			}
+			if err != nil {
+				u.toast(err.Error())
 				return
 			}
-			u.xb.dlg.Set(false)
-			u.armGuide()
 			u.toast(i18n.T("已登录并更新订阅", "Signed in and updated the subscription"))
 		})
 	}()
@@ -649,11 +677,14 @@ func (u *UI) xbResetPassword() {
 			}
 			u.xb.email.Set(email)
 			u.xb.password.Set(password)
-			u.xbRememberLogin(panel, email, password, u.xb.saveLogin.Peek())
+			saveErr := u.xbRememberLogin(panel, email, password, u.xb.saveLogin.Peek())
 			u.xb.showForgetPassword.Set(false)
 			u.xb.mode.Set(xbModeLogin)
 			u.xb.forgetCode.Set("")
 			u.xb.forgetPassword.Set("")
+			if saveErr != nil {
+				u.xb.err.Set(saveErr.Error())
+			}
 			u.toast(i18n.T("密码已重置，请登录", "Password reset; sign in with your new password"))
 		})
 	}()
@@ -684,10 +715,11 @@ func (u *UI) xbLogin(autoOn bool) {
 	u.xb.busy.Set(true)
 	u.xbStartQuips()
 	gen := u.xb.gen.Load()
+	remember := u.xb.saveLogin.Peek()
 	go func() {
 		ctx, cancel := context.WithTimeout(bg(), 45*time.Second)
 		defer cancel()
-		acct, err := u.app.xboardSignIn(ctx, panel, email, password, true)
+		acct, err := u.app.xboardSignIn(ctx, panel, email, password, remember)
 		if u.win == nil {
 			return
 		}
@@ -696,22 +728,35 @@ func (u *UI) xbLogin(autoOn bool) {
 				return
 			}
 			u.xb.busy.Set(false)
-			if err != nil {
+			if err != nil && acct.Token == "" {
 				u.xb.err.Set(err.Error())
 				return
 			}
+			// A successful sign-in starts a new account session: callbacks
+			// left over from the old one must not write into it.
+			u.xb.gen.Add(1)
+			u.resetTicketSession()
+			u.resetPurchaseSession()
+			u.subUpd.Set(false)
+			u.subMsg.Set("")
 			u.xbApplyAccount(acct)
-			u.xbRememberLogin(acct.PanelURL, acct.Email, password, u.xb.saveLogin.Peek())
+			if pref, ok := u.app.xboardSavedLogin(); ok {
+				u.xb.saveLogin.Set(pref.Save)
+			}
 			u.xb.showPassword.Set(false)
-			u.xb.lastErr.Set("")
+			u.xb.lastErr.Set(u.app.xboardLastErr())
 			u.xb.mode.Set(xbModeLogin)
 			if autoOn {
 				u.setupLeave()
 				u.armGuide()
+			} else {
+				u.xb.dlg.Set(false)
+				u.armGuide()
+			}
+			if err != nil {
+				u.toast(err.Error())
 				return
 			}
-			u.xb.dlg.Set(false)
-			u.armGuide()
 			u.toast(i18n.T("已登录并更新订阅", "Signed in and updated the subscription"))
 		})
 	}()
@@ -756,12 +801,16 @@ func (u *UI) xbLogout() {
 	if u.app == nil {
 		return
 	}
+	finish := u.app.beginXboardLogout()
+	if finish == nil {
+		return
+	}
 	gen := u.xb.gen.Add(1)
 	u.xb.err.Set("")
 	u.xb.busy.Set(false)
 	u.xbSignedOut()
 	go func() {
-		err := u.app.xboardLogout()
+		err := finish()
 		if err == nil || u.win == nil {
 			return
 		}
@@ -777,6 +826,7 @@ func (u *UI) xbLogout() {
 // xbSignedOut is the main thread's state after the account was forgotten:
 // back to the home login screen.
 func (u *UI) xbSignedOut() {
+	u.resetTicketSession()
 	u.xb.has.Set(false)
 	u.xb.acct.Set(xboard.Account{})
 	u.xb.password.Set("")
@@ -801,9 +851,9 @@ func (u *UI) xbSignedOut() {
 	u.xb.mode.Set(xbModeLogin)
 	u.xb.manual.Set(false)
 	u.xb.dlg.Set(false)
-	u.pu.poll.Add(1)
-	u.pu.buy.Set(false)
-	u.pu.noticeOpen.Set(false)
+	u.resetPurchaseSession()
+	u.subUpd.Set(false)
+	u.subMsg.Set("")
 	u.xb.relogin.Set(true)
 	u.setGuideStep(0)
 	u.page.Set("home")
@@ -842,7 +892,7 @@ func (u *UI) xbAccountButton(p *pal, h float32, icon bool) ui.Element {
 }
 
 func (u *UI) xbAccountDialog(p *pal) {
-	x := &u.xb
+	x := u.xb
 	ui.Dialog(x.dlg, func(panel ui.Element) {
 		panel.Key("xboard-account-dialog")
 		dialogBox(panel, p, 440, func() {
@@ -860,7 +910,7 @@ func (u *UI) xbAccountDialog(p *pal) {
 // xbAccountInfo is the dialog for a signed-in account: who, where, when
 // it last synced, and the buttons to refresh or sign out.
 func (u *UI) xbAccountInfo(p *pal) {
-	x := &u.xb
+	x := u.xb
 	acct := x.acct.Get()
 	dialogTitle(p, i18n.T("Xboard 账号", "Xboard account"))
 	ui.Column().Style(style.Gap(4)).Children(func() {
@@ -906,7 +956,7 @@ func (u *UI) xbAccountInfo(p *pal) {
 
 // xbDialogLogin is the dialog's form when nobody is signed in.
 func (u *UI) xbDialogLogin(p *pal) {
-	x := &u.xb
+	x := u.xb
 	ui.DynamicOn(x.mode.Get, func(mode string) {
 		switch mode {
 		case xbModeRegister:
@@ -937,7 +987,7 @@ func (u *UI) xbDialogLogin(p *pal) {
 
 // xbDialogFoot renders the dialog's Cancel and primary action.
 func (u *UI) xbDialogFoot(p *pal, key, label, busyLabel string, fn func()) {
-	x := &u.xb
+	x := u.xb
 	ui.DynamicOn(x.busy.Get, func(busy bool) {
 		dialogFoot(func() {
 			cancel := button(p, i18n.T("取消", "Cancel"), ctlPlain, ctlM).Key("xb-cancel").OnClick(func() { x.dlg.Set(false) })
