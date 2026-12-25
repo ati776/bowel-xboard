@@ -94,19 +94,29 @@ func TestPhoneTailnetPage(t *testing.T) {
 	noUntracked(t, tt)
 }
 
-// The built-in Tailscale page in the desktop settings window: the node's
-// options use the window's buttons and ask before logging out in place,
-// with no phone page or sliding sheet involved.
+// The built-in Tailscale page as a tab of the desktop window, after
+// 路由组: the node's options use the window's buttons and ask before
+// logging out in place, with no settings window, phone page or sliding
+// sheet involved.
 func TestDesktopTailnetPage(t *testing.T) {
-	onTailnetPage(t)
+	onTailnet(t)
 	u := snapUI()
 	u.editSnap(func(s *Snapshot) { s.Core.State = "stopped" })
-	tt := ui.NewTesterWith(u.settingsView, 760, 660, ui.TesterOptions{})
+	tt := ui.NewTester(u.view, 1060, 760)
 	tt.Advance(time.Second)
-	if err := sideClick(tt, "Tailscale"); err != nil {
-		t.Fatalf("no Tailscale in the sidebar: %v: %q", err, tt.Texts())
+	tt.Frame()
+	routes, okRoutes := tt.Find("路由组")
+	tab, okTab := tt.Find("Tailscale")
+	if !okRoutes || !okTab || tab.X <= routes.X {
+		t.Fatalf("Tailscale tab is not after 路由组: routes=%v (%v) tailscale=%v (%v)", routes, okRoutes, tab, okTab)
+	}
+	if err := tt.Click("Tailscale"); err != nil {
+		t.Fatal(err)
 	}
 	tt.Frame()
+	if u.page.Peek() != "tailnet" {
+		t.Fatalf("Tailscale tab set page %q", u.page.Peek())
+	}
 	if !tt.HasText("内置 Tailscale") || !tt.HasText("未开启") {
 		t.Fatalf("off page lacks its title: %q", tt.Texts())
 	}
@@ -149,13 +159,11 @@ func TestDesktopTailnetPage(t *testing.T) {
 	if !u.set.tn.confirm.Peek() || !tt.HasText("退出 Tailscale 登录") || !tt.HasText("取消") {
 		t.Fatalf("logging out did not ask in place: %q", tt.Texts())
 	}
-	// The question opens under the login block, past the window's foot:
-	// scroll the pane to reach its buttons.
 	scrollPane := func(dy float32) {
-		tt.Scroll(ui.Point{X: 560, Y: 420}, 0, dy)
+		tt.Scroll(ui.Point{X: 600, Y: 500}, 0, dy)
 		tt.Advance(300 * time.Millisecond)
 	}
-	scrollPane(600)
+	scrollPane(700)
 	if err := tt.Click("取消"); err != nil {
 		t.Fatal(err)
 	}
@@ -163,12 +171,12 @@ func TestDesktopTailnetPage(t *testing.T) {
 	if u.set.tn.confirm.Peek() || tt.HasText("退出 Tailscale 登录") {
 		t.Fatalf("cancel did not close the question: %q", tt.Texts())
 	}
-	scrollPane(-1200)
+	scrollPane(-1400)
 	if err := tt.Click("退出登录"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	scrollPane(600)
+	scrollPane(700)
 	if err := tt.Click("确认退出"); err != nil {
 		t.Fatal(err)
 	}
@@ -177,6 +185,21 @@ func TestDesktopTailnetPage(t *testing.T) {
 		t.Errorf("logging out kept the node or the question: %+v", tn)
 	}
 	noUntracked(t, tt)
+}
+
+// The tab belongs to the built-in Tailscale edition alone.
+func TestTailnetTabHiddenWithoutEdition(t *testing.T) {
+	if canTailnet {
+		t.Skip("this build has the built-in Tailscale edition")
+	}
+	u := snapUI()
+	tt := ui.NewTester(u.view, 1060, 760)
+	defer tt.Close()
+	tt.Advance(time.Second)
+	tt.Frame()
+	if _, ok := tt.Find("Tailscale"); ok {
+		t.Errorf("ordinary build shows a Tailscale tab: %q", tt.Texts())
+	}
 }
 
 // A self-hosted control server asks for its MagicDNS domain; the page is

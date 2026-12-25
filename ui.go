@@ -928,7 +928,7 @@ func (u *UI) tabletBack() {
 func (u *UI) onPage(pg string) bool {
 	cur := u.page.Get()
 	if pg == "home" {
-		return cur != "activity" && cur != "purchase" && cur != "tickets" && cur != "providers" && cur != "routes" && cur != "settings"
+		return cur != "activity" && cur != "purchase" && cur != "tickets" && cur != "providers" && cur != "routes" && cur != "tailnet" && cur != "settings"
 	}
 	return cur == pg
 }
@@ -979,6 +979,9 @@ func (u *UI) mainPages(p *pal, rail bool) {
 			// Providers keep their page for links and fixes; the tab itself is 工单.
 			tab("providers", func() { u.providersPage(p) })
 			tab("routes", func() { u.routesPage(p) })
+			if u.hasTailnetTab() {
+				tab("tailnet", func() { u.tailnetPage(p) })
+			}
 			// Only Android's, as wide as a tablet: there the settings are a
 			// page of the window (openSettings).
 			ui.Show(func() bool { return u.onPage("settings") }, func() {

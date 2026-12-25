@@ -245,9 +245,9 @@ func (u *UI) tailnetPeerCard(p *pal, d mihomo.TailscalePeer) {
 			ui.Text(osLine).Style(style.FontSize(textMeta), style.TextColor(p.ink2), style.Wrap(true))
 		}
 		if len(d.IPs) > 0 {
-			ui.Column().Style(style.Gap(2)).Children(func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
 				for _, ip := range d.IPs {
-					ui.Text(ip).Style(style.Font("SF Mono, Menlo"), style.FontSize(textBody), style.FontFeatures("tnum"), style.TextColor(p.ink), style.Wrap(true))
+					tailnetIPButton(p, ip)
 				}
 			})
 		}
@@ -263,6 +263,24 @@ func (u *UI) tailnetPeerCard(p *pal, d mihomo.TailscalePeer) {
 		}
 	})
 	_ = card
+}
+
+// tailnetIPButton is one of a device's addresses, a chip that copies the
+// IP when clicked.
+func tailnetIPButton(p *pal, ip string) ui.Element {
+	c := ui.Current()
+	b := ui.ButtonBase().Key("tn-ip:"+ip).Tooltip(i18n.T("点击复制 IP", "Click to copy IP")).
+		Style(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(6), style.Padding(3, 8), style.Radius(p.r(radiusInner)),
+			style.Background(p.hair2), style.Hover(style.Background(p.hover)), style.Pressed(style.Background(p.hair))).
+		OnClick(func() {
+			c.WriteClipboard(ip)
+			c.Toast(fmt.Sprintf(i18n.T("已复制 %s", "Copied %s"), ip))
+		})
+	b.Children(func() {
+		ui.Text(ip).Style(style.Font("SF Mono, Menlo"), style.FontSize(textBody), style.FontFeatures("tnum"), style.TextColor(p.ink))
+		ui.Icon(copyIcon).Style(style.Width(13), style.Height(13), style.NoShrink(true), style.TextColor(p.mute), style.GroupHover(style.TextColor(p.ink)))
+	})
+	return b
 }
 
 func tailnetTag(p *pal, text string, col style.Color) ui.Element {

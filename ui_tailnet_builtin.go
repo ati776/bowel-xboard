@@ -3,7 +3,8 @@
 package main
 
 // canTailnet is true in the separate built-in Tailscale edition: the
-// desktop app offers the node in 设置 › Tailscale. A variable for the tests.
+// desktop app offers the node as the Tailscale tab after 路由组. A
+// variable for the tests.
 var canTailnet = true
 
 // tailnetHostname names the desktop app on the tailnet when the user

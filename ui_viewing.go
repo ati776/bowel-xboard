@@ -63,7 +63,7 @@ func (u *UI) setViewPage(c *ui.Context, pg string) {
 	}
 	norm := "home"
 	switch pg {
-	case "activity", "purchase", "tickets", "providers", "routes", "settings":
+	case "activity", "purchase", "tickets", "providers", "routes", "tailnet", "settings":
 		norm = pg
 	}
 	v.tabbed = true

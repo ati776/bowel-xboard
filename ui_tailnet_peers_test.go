@@ -36,14 +36,15 @@ func tailnetSampleStatus() mihomo.TailscaleStatus {
 }
 
 func TestDesktopTailnetPeers(t *testing.T) {
-	onTailnetPage(t)
+	onTailnet(t)
 	u := snapUI()
 	u.editSnap(func(s *Snapshot) { s.Core.State = "running" })
 	u.set.tn.peers.Set(&tailnetPeersView{Status: tailnetSampleStatus(), Loaded: true, At: time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)})
-	tt := ui.NewTesterWith(u.settingsView, 760, 660, ui.TesterOptions{})
+	tt := ui.NewTester(u.view, 1060, 760)
 	tt.Advance(time.Second)
-	if err := sideClick(tt, "Tailscale"); err != nil {
-		t.Fatalf("no Tailscale in the sidebar: %v: %q", err, tt.Texts())
+	tt.Frame()
+	if err := tt.Click("Tailscale"); err != nil {
+		t.Fatalf("no Tailscale tab: %v: %q", err, tt.Texts())
 	}
 	tt.Frame()
 	if err := tt.Click("内置 Tailscale"); err != nil {
@@ -64,6 +65,16 @@ func TestDesktopTailnetPeers(t *testing.T) {
 		"100.64.0.2", "Linux · other@example.com", "nas.tail.example.com", "最后在线：", "更新于 16:00:00"} {
 		if !hasTextPart(tt, s) {
 			t.Errorf("clients page lacks %q: %q", s, tt.Texts())
+		}
+	}
+	// Every IP is a button that copies it.
+	for _, ip := range []string{"100.64.0.1", "100.64.0.3", "fd7a:115c:a1e0::3", "100.64.0.2"} {
+		if err := tt.Click(ip); err != nil {
+			t.Fatalf("click IP %q: %v", ip, err)
+		}
+		tt.Frame()
+		if got := tt.Clipboard(); got != ip {
+			t.Errorf("clipboard after clicking %s = %q", ip, got)
 		}
 	}
 	if err := tt.Click("返回 Tailscale"); err != nil {
@@ -119,6 +130,13 @@ func TestPhoneTailnetPeersPage(t *testing.T) {
 		}
 	}
 	onScreen(t, tt, "phone")
+	if err := tt.Click("fd7a:115c:a1e0::3"); err != nil {
+		t.Fatalf("click phone IP: %v", err)
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); got != "fd7a:115c:a1e0::3" {
+		t.Errorf("phone clipboard = %q", got)
+	}
 	if err := tt.Click("返回"); err != nil {
 		t.Fatal(err)
 	}

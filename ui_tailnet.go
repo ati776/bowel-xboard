@@ -1,6 +1,7 @@
 package main
 
-// 设置 › Tailscale, on Android and in the builtin_tailscale desktop build:
+// Tailscale: a tab in the builtin_tailscale desktop build and a settings
+// section on Android (with its own phone page).
 // the core's own node of a tailnet (app_tailnet.go), as the Flutter app's
 // Tailscale page had it — the
 // switch, the node's name, control server, MagicDNS domain and auth key,
@@ -33,11 +34,13 @@ func init() {
 		r.Title(i18n.T("Tailscale 客户端", "Tailscale devices"))
 		u.phoneTailnetPeersPage(p)
 	})
-	if canTailnet {
+	if onAndroid && canTailnet {
 		tailnetRegister()
 		return
 	}
-	// settingsGroups lists the page for Android: elsewhere there is none.
+	// settingsGroups lists the page for Android: elsewhere the built-in
+	// desktop edition shows Tailscale as a tab of its own (titleBar), and
+	// builds without Tailscale have no page at all.
 	for i := range settingsGroups {
 		settingsGroups[i].ids = slices.DeleteFunc(slices.Clone(settingsGroups[i].ids), func(id string) bool { return id == "tailnet" })
 	}
@@ -99,6 +102,42 @@ func tailnetStateWord(st tailnetStatus, coreUp bool) string {
 		return i18n.T("出错了", "Failed")
 	}
 	return ""
+}
+
+// tailnetPage is Tailscale as a tab of the desktop window, after 路由组:
+// the same options as the setting, with the clients list in place of it
+// and a Back button in the page's bar.
+func (u *UI) tailnetPage(p *pal) {
+	tn := &u.set.tn
+	pageFrame(ui.Column().Key("tailnet-page"), p).Children(func() {
+		pageBar(p, "tailnet-bar", func() {
+			ui.Text(func() string {
+				if tn.peersBack.Get() {
+					return i18n.T("Tailscale 客户端", "Tailscale devices")
+				}
+				return "Tailscale"
+			}).Style(style.FontSize(textPage), style.FontWeight(700), style.TextColor(p.ink)).Role(ui.RoleHeading)
+			ui.Spacer()
+			ui.Show(tn.peersBack.Get, func() {
+				button(p, i18n.T("返回 Tailscale", "Back to Tailscale"), ctlPlain, barCtl(p)).Key("tn-peers-back").OnClick(func() {
+					tn.peersBack.Set(false)
+				})
+			})
+		})
+		ui.Show(tn.peersBack.Get, func() {
+			ui.ScrollView().Key("tailnet-peers-scroll").Style(style.Grow(1), style.Basis(0), style.MinHeight(0), style.Padding(space4, paneX, space5, paneX)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(820)).Children(func() {
+					u.tailnetPeersBody(p, false)
+				})
+			})
+		}, func() {
+			ui.ScrollView().Key("tailnet-scroll").Style(style.Grow(1), style.Basis(0), style.MinHeight(0), style.Padding(space4, paneX, space5, paneX)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(820)).Children(func() {
+					u.tailnetSectionBody(p, ui.Untrack(u.shownSettings))
+				})
+			})
+		})
+	})
 }
 
 func (u *UI) tailnetSection(p *pal, s settings.Settings) {

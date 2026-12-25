@@ -15,13 +15,29 @@ import (
 	"github.com/oboo/moho/internal/routes"
 )
 
-// pages are the window's tabs, named in each language.
-var pages = []struct{ id, zh, en string }{
+// navPage is one tab of the window's title bar, named in each language.
+type navPage struct{ id, zh, en string }
+
+// pages are the window's tabs before the edition's own.
+var pages = []navPage{
 	{"home", "总控", "Control"},
 	{"activity", "活动", "Activity"},
 	{"purchase", "购买", "Shop"},
 	{"tickets", "工单", "Tickets"},
 	{"routes", "路由组", "Routes"},
+}
+
+// hasTailnetTab reports whether the built-in Tailscale desktop edition has
+// its Tailscale tab after 路由组. Android keeps it under Settings, where
+// its own bottom tabs and settings list live.
+func (u *UI) hasTailnetTab() bool { return canTailnet && !onMobile && !onTV }
+
+// titlePages are the tabs the title bar shows, in order.
+func (u *UI) titlePages() []navPage {
+	if u.hasTailnetTab() {
+		return append(slices.Clone(pages), navPage{"tailnet", "Tailscale", "Tailscale"})
+	}
+	return pages
 }
 
 // titleBar: the window's controls, the tabs, what needs attention, and the
@@ -39,7 +55,7 @@ func (u *UI) titleBar(p *pal) {
 		}
 		track.Children(func() {
 			adorn(p, "tab-track", p.r(10))
-			for _, pg := range pages {
+			for _, pg := range u.titlePages() {
 				id := pg.id
 				on := func() bool { return u.page.Get() == id }
 				b := ui.ButtonBase().Key(id).Style(style.Padding(4, 16), style.Radius(p.r(ctlR)))
