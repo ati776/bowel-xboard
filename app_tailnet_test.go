@@ -95,6 +95,19 @@ func TestTailnetLines(t *testing.T) {
 	if st := tnet.status(); st.State != "login" || st.LoginURL != "https://login.tailscale.com/a/abc" {
 		t.Errorf("login: %+v", st)
 	}
+	// Newer cores report Starting here while the node is still coming up.
+	tnet.take(line("info", "AuthLoop: state is Starting; done"))
+	if st := tnet.status(); st.State != "starting" || st.LoginURL != "" {
+		t.Errorf("AuthLoop starting: %+v", st)
+	}
+	tnet.take(line("info", "backend state is Starting"))
+	if st := tnet.status(); st.State != "starting" {
+		t.Errorf("backend starting: %+v", st)
+	}
+	tnet.take(line("info", "backend state is Running"))
+	if st := tnet.status(); st.State != "on" || st.LoginURL != "" {
+		t.Errorf("backend running: %+v", st)
+	}
 	// The controller's stream quotes the message (manager.streamLogs).
 	tnet.take(`level=info msg="[Tailscale](Tailscale-net) AuthLoop: state is Running; done"`)
 	if st := tnet.status(); st.State != "on" || st.LoginURL != "" {
@@ -104,7 +117,7 @@ func TestTailnetLines(t *testing.T) {
 	if st := tnet.status(); st.State != "error" || st.Error == "" {
 		t.Errorf("error: %+v", st)
 	}
-	if len(tnet.Lines()) != 4 {
+	if len(tnet.Lines()) != 7 {
 		t.Errorf("kept %d lines", len(tnet.Lines()))
 	}
 	on := settings.Tailnet{On: true}
@@ -124,6 +137,25 @@ func TestTailnetLines(t *testing.T) {
 	if got := tailnetLogText(line("warning", "set exit node failed: x")); got != "warning · set exit node failed: x" {
 		t.Errorf("log text %q", got)
 	}
+}
+
+func TestTailnetStopKick(t *testing.T) {
+	tnet.stopKick()
+	done := false
+	tnet.kickMu.Lock()
+	tnet.kickCancel = func() { done = true }
+	tnet.kickMu.Unlock()
+	tnet.stopKick()
+	if !done {
+		t.Error("stopKick did not cancel the probe")
+	}
+	tnet.kickMu.Lock()
+	left := tnet.kickCancel
+	tnet.kickMu.Unlock()
+	if left != nil {
+		t.Error("stopKick kept the cancel func")
+	}
+	tnet.stopKick()
 }
 
 // Another control server logs out; the same one, or a new name, does not.

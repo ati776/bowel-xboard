@@ -19,7 +19,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/oboo/moho/internal/core"
@@ -95,8 +94,10 @@ type tailnetLog struct {
 	lines []string
 	st    tailnetStatus // State, LoginURL and Error, as the lines say
 	once  sync.Once
-	// starting is set while a start of the node is under way.
-	starting atomic.Bool
+	// kickCancel stops the request that brings the node up, so a new
+	// config can start the node at once instead of waiting for it.
+	kickMu     sync.Mutex
+	kickCancel context.CancelFunc
 }
 
 var tnet tailnetLog
@@ -156,8 +157,21 @@ func tailnetRead(line string, d *tailnetStatus) {
 	case strings.Contains(msg, " or go to: "):
 		_, u, _ := strings.Cut(msg, " or go to: ")
 		d.State, d.LoginURL = "login", strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(u), `\n`))
+	case strings.HasPrefix(msg, "backend state is"):
+		switch strings.TrimSpace(strings.TrimPrefix(msg, "backend state is")) {
+		case "Running":
+			d.State, d.LoginURL, d.Error = "on", "", ""
+		case "Starting":
+			d.State, d.LoginURL, d.Error = "starting", "", ""
+		case "NeedsLogin":
+			d.State = "login"
+		}
 	case strings.HasPrefix(msg, "AuthLoop: state is"), strings.HasPrefix(msg, "Authkey is set; but state is"):
-		d.State, d.LoginURL, d.Error = "on", "", ""
+		if strings.Contains(msg, "state is Running") {
+			d.State, d.LoginURL, d.Error = "on", "", ""
+		} else {
+			d.State, d.LoginURL, d.Error = "starting", "", ""
+		}
 	case strings.Contains(line, "level=error") || strings.Contains(line, "level=warning") && strings.Contains(msg, "failed"):
 		d.State, d.Error = "error", msg
 	}
@@ -208,25 +222,40 @@ func (a *App) tailnetApplied() {
 	})
 	if t := a.settings.Get().Tailnet; t.On && t.AutoLogins() {
 		a.tailnetKick()
+	} else {
+		tnet.stopKick()
+	}
+}
+
+// stopKick drops the request that brings the node up, if one is under way.
+func (l *tailnetLog) stopKick() {
+	l.kickMu.Lock()
+	cancel := l.kickCancel
+	l.kickCancel = nil
+	l.kickMu.Unlock()
+	if cancel != nil {
+		cancel()
 	}
 }
 
 // tailnetKick asks the core to start the node, by a request through it.
-// One start at a time: a start under way covers the next.
+// Each call cancels the previous request: a config change gives the core a
+// new node, which must start at once rather than wait for the old probe.
 func (a *App) tailnetKick() {
 	if !canTailnet || !a.settings.Get().Tailnet.On {
+		tnet.stopKick()
 		return
 	}
 	c, err := a.core.Client()
 	if err != nil || a.core.Status().State != core.Running {
 		return
 	}
-	if !tnet.starting.CompareAndSwap(false, true) {
-		return
-	}
+	tnet.stopKick()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	tnet.kickMu.Lock()
+	tnet.kickCancel = cancel
+	tnet.kickMu.Unlock()
 	go func() {
-		defer tnet.starting.Store(false)
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		_, _ = c.ProxyDelay(ctx, devnet.TailscaleOutbound, tailnetProbe, "", 15*time.Second)
 	}()
