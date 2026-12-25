@@ -10,3 +10,8 @@ var canTailnet = true
 // hasn't. It is not the phone's default, so a phone and a computer on one
 // tailnet do not fight over the name.
 const tailnetHostname = "bowel-desktop"
+
+// builtinCustomCore is true in this edition: the bundled core carries the
+// built-in Tailscale fixes and the client status API, so an official core
+// downloaded later must not replace it.
+const builtinCustomCore = true

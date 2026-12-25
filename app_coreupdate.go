@@ -78,7 +78,7 @@ type coreReleaseAsset struct {
 // after the app was built. $MOHO_CORE picks a core explicitly for
 // development, and is left alone.
 func coreUpdatesSupported() bool {
-	if os.Getenv("MOHO_CORE") != "" {
+	if builtinCustomCore || os.Getenv("MOHO_CORE") != "" {
 		return false
 	}
 	return runtime.GOOS != "android" && runtime.GOOS != "ios"
@@ -702,7 +702,7 @@ func writeCorePointer(data, version string) error {
 // bundled one (after an app update) is ignored, and so is a pointer whose
 // file is gone.
 func installedCoreAt(data, bundled string) string {
-	if os.Getenv("MOHO_CORE") != "" || runtime.GOOS == "android" || runtime.GOOS == "ios" {
+	if builtinCustomCore || os.Getenv("MOHO_CORE") != "" || runtime.GOOS == "android" || runtime.GOOS == "ios" {
 		return bundled
 	}
 	tag := readCorePointer(data)

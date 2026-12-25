@@ -97,6 +97,9 @@ func TestSelectCoreAsset(t *testing.T) {
 }
 
 func TestCheckCoreUpdate(t *testing.T) {
+	if builtinCustomCore {
+		t.Skip("builtin Tailscale edition uses only its bundled core")
+	}
 	t.Setenv("MOHO_CORE", "")
 	ext := ".gz"
 	if runtime.GOOS == "windows" {
@@ -240,6 +243,9 @@ func TestExtractCoreArchive(t *testing.T) {
 }
 
 func TestInstalledCoreAt(t *testing.T) {
+	if builtinCustomCore {
+		t.Skip("bundled-core-only rule is tested in TestBuiltinTailscaleUsesBundledCoreOnly")
+	}
 	t.Setenv("MOHO_CORE", "")
 	data := t.TempDir()
 	bundled := filepath.Join(data, "bundled-core")
@@ -310,5 +316,37 @@ func TestCoreUpdateLineAndState(t *testing.T) {
 	u.snap.Set(Snapshot{})
 	if l := u.coreUpdateLine(); l != nil {
 		t.Fatalf("coreUpdateLine with no update = %+v", l)
+	}
+}
+
+// The built-in Tailscale edition ships a core with the tailnet hooks and the
+// client status API; an official core downloaded by the updater has neither,
+// so it must never replace the bundled core or even be offered.
+func TestBuiltinTailscaleUsesBundledCoreOnly(t *testing.T) {
+	if !builtinCustomCore {
+		t.Skip("only applies to the builtin_tailscale edition")
+	}
+	t.Setenv("MOHO_CORE", "")
+	data := t.TempDir()
+	bundled := filepath.Join(data, "bundled-core")
+	down := filepath.Join(data, "kernel", "v1.19.99", core.BinName)
+	if err := os.MkdirAll(filepath.Dir(down), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bundled, []byte("bundled"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(down, []byte("downloaded"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	testCoreVersions(t, map[string]string{bundled: "v1.19.35", down: "v1.19.99"})
+	if err := writeCorePointer(data, "v1.19.99"); err != nil {
+		t.Fatal(err)
+	}
+	if got := installedCoreAt(data, bundled); got != bundled {
+		t.Fatalf("installedCoreAt = %q, want bundled %q", got, bundled)
+	}
+	if coreUpdatesSupported() {
+		t.Fatal("official core updates should be disabled in the builtin Tailscale edition")
 	}
 }
