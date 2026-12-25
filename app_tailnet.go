@@ -1,12 +1,14 @@
 package main
 
-// The core's own Tailscale (settings.Tailnet), on Android: a node of the
-// tailnet inside the core (tsnet), for the phone that can't run the
-// Tailscale app beside bowel, since Android lets one app at a time be the
-// VPN. Ported from the Flutter app's bridge (mobile/bridge/tailnet.go):
-// the same hostname, state folder and log lines, so that a node the
-// Flutter app logged in (its state moved to <data>/core/tailscale) goes on
-// as the same machine. Off Android nothing here touches the config.
+// The core's own Tailscale (settings.Tailnet): a node of the tailnet
+// inside the core (tsnet). On Android it is always available, because the
+// phone can't run the Tailscale app beside 大水牛Pro, since Android lets
+// one app at a time be the VPN; a desktop build made with the
+// builtin_tailscale tag offers it as well. Ported from the Flutter app's
+// bridge (mobile/bridge/tailnet.go): the same hostname, state folder and
+// log lines, so that a node the Flutter app logged in (its state moved to
+// <data>/core/tailscale) goes on as the same machine. Without either the
+// switch is absent and nothing here touches the config.
 
 import (
 	"context"
@@ -26,17 +28,22 @@ import (
 	"github.com/oboo/moho/internal/settings"
 )
 
-// canTailnet is whether the node is the app's to run: Android alone. A
-// variable for the tests.
-var canTailnet = onAndroid
+// canTailnet and tailnetHostname are declared in ui_tailnet_default.go
+// (Android only) and ui_tailnet_builtin.go (the builtin_tailscale tag).
 
 // tailnetProbe is an address only the tailnet has: dialing it through the
 // node makes the core start it, which it otherwise does on first use.
 const tailnetProbe = "http://100.100.100.100/"
 
-// tailnetHostname names the phone on the tailnet when the user hasn't: Go
-// on Android can't read the name the phone was given. The Flutter app's.
-const tailnetHostname = "bowel-android"
+// tailnetCoreMissing says what has to be on before the node can log in.
+// On Android that is the VPN; a desktop build logs in while it is taking
+// over, so takeover is what it needs.
+func tailnetCoreMissing() string {
+	if onAndroid {
+		return i18n.T("先开启 VPN", "Turn the VPN on first")
+	}
+	return i18n.T("先开启接管", "Turn takeover on first")
+}
 
 // tailnetLines is how many of the core's [Tailscale] lines are kept.
 const tailnetLines = 200
@@ -232,7 +239,7 @@ func (a *App) tailnetLogin(ctx context.Context) (tailnetStatus, error) {
 		return a.tailnetStatus(), nil
 	}
 	if a.core.Status().State != core.Running {
-		return a.tailnetStatus(), errors.New(i18n.T("先开启 VPN", "Turn the VPN on first"))
+		return a.tailnetStatus(), errors.New(tailnetCoreMissing())
 	}
 	a.tailnetKick()
 	deadline := time.After(15 * time.Second)

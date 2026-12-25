@@ -1,0 +1,12 @@
+//go:build builtin_tailscale
+
+package main
+
+// canTailnet is true in the separate built-in Tailscale edition: the
+// desktop app offers the node in 设置 › Tailscale. A variable for the tests.
+var canTailnet = true
+
+// tailnetHostname names the desktop app on the tailnet when the user
+// hasn't. It is not the phone's default, so a phone and a computer on one
+// tailnet do not fight over the name.
+const tailnetHostname = "bowel-desktop"

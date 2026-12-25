@@ -347,8 +347,9 @@ func TestPhonePanel(t *testing.T) {
 // every field is bounded and checked, and the auth key never goes back to
 // the page.
 func TestPhonePanelAndroid(t *testing.T) {
+	wasRecv, wasTailnet := recvAndroid, canTailnet
 	recvAndroid, canTailnet = true, true
-	t.Cleanup(func() { recvAndroid, canTailnet = onAndroid, onAndroid })
+	t.Cleanup(func() { recvAndroid, canTailnet = wasRecv, wasTailnet })
 	a, _ := routingApp(t, nil)
 	pp := newPhonePanel(a)
 	page := pp.body("")

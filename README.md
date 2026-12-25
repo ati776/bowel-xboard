@@ -238,6 +238,12 @@ Bake a default panel address into the build (the form is pre-filled, and can sti
 
 Or set `MYGO_LDFLAGS="-X main.xboardDefaultPanel=https://panel.example.com"` yourself. For macOS (and all three platforms at once) push the repository to GitHub and run the **Xboard Build** workflow (Actions → Xboard Build → Run workflow), filling in the optional panel address. Without an address, type it in the app on first run.
 
+A separate desktop edition with built-in Tailscale (its Settings page can enable a tsnet node, taking over the core's traffic) is built with the `builtin_tailscale` tag:
+
+```bash
+GOFLAGS="-tags=builtin_tailscale" ./scripts/build-xboard.sh windows/amd64 https://panel.example.com
+```
+
 ## Develop
 
 Needs Go 1.27.3+ (`GOTOOLCHAIN=auto` fetches it). No Node or Bun.

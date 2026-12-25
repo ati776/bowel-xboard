@@ -1,7 +1,8 @@
 package main
 
-// 设置 › Tailscale, on Android: the core's own node of a tailnet
-// (app_tailnet.go), as the Flutter app's Tailscale page had it — the
+// 设置 › Tailscale, on Android and in the builtin_tailscale desktop build:
+// the core's own node of a tailnet (app_tailnet.go), as the Flutter app's
+// Tailscale page had it — the
 // switch, the node's name, control server, MagicDNS domain and auth key,
 // logging in through the browser, logging out, logging in by itself with
 // the VPN, the subnet routes it accepts (issue 474), and what the core
@@ -78,7 +79,10 @@ func tailnetStateWord(st tailnetStatus, coreUp bool) string {
 		if coreUp {
 			return i18n.T("访问 tailnet 时启动", "Starts when the tailnet is used")
 		}
-		return i18n.T("VPN 开启后可用", "Available once VPN is on")
+		if tailnetPhoneUI() {
+			return i18n.T("VPN 开启后可用", "Available once VPN is on")
+		}
+		return i18n.T("开启接管后可用", "Available once takeover is on")
 	case "starting":
 		return i18n.T("连接中", "Connecting")
 	case "login":
@@ -104,13 +108,24 @@ func (u *UI) tailnetSection(p *pal, _ settings.Settings) {
 	})
 	t := func() settings.Tailnet { return u.shownSettings().Tailnet }
 	coreUp := func() bool { return u.snap.Get().Core.State == "running" }
-	sectionNote(p, i18n.T("不装官方 App 也能访问 tailnet：100.x 地址和 *.ts.net 名字在所有模式下都走 大水牛Pro 内置的 Tailscale 节点，其余流量照旧。Android 同时只能有一个 VPN，开启前请关掉官方 Tailscale App。",
-		"Reach your tailnet without the Tailscale app: 100.x addresses and *.ts.net names go by 大水牛Pro's built-in Tailscale node in every mode, and the rest as before. Android allows one VPN at a time, so turn the Tailscale app off first."))
+	if tailnetPhoneUI() {
+		sectionNote(p, i18n.T("不装官方 App 也能访问 tailnet：100.x 地址和 *.ts.net 名字在所有模式下都走 大水牛Pro 内置的 Tailscale 节点，其余流量照旧。Android 同时只能有一个 VPN，开启前请关掉官方 Tailscale App。",
+			"Reach your tailnet without the Tailscale app: 100.x addresses and *.ts.net names go by 大水牛Pro's built-in Tailscale node in every mode, and the rest as before. Android allows one VPN at a time, so turn the Tailscale app off first."))
+	} else {
+		sectionNote(p, i18n.T("不装官方 App 也能访问 tailnet：100.x 地址和 *.ts.net 名字在所有模式下都走 大水牛Pro 内置的 Tailscale 节点，其余流量照旧。",
+			"Reach your tailnet without the Tailscale app: 100.x addresses and *.ts.net names go by 大水牛Pro's built-in Tailscale node in every mode, and the rest as before."))
+	}
 	optGroup(p, "", func() {
 		u.optSwitch(p, "tn-on", i18n.T("内置 Tailscale", "Built-in Tailscale"), func() string { return tailnetStateWord(u.tailnetNow(t()), coreUp()) },
-			func() bool { return t().On }, func(s *settings.Settings, on bool) { s.Tailnet.On = on })
+			func() bool { return t().On }, func(s *settings.Settings, on bool) {
+				s.Tailnet.On = on
+				if !on {
+					tn.confirm.Set(false)
+				}
+			})
 		optShow(func() bool { return t().On }, func() {
-			optRow(p, i18n.T("设备名", "Device name"), i18n.T("留空用 bowel-android。已登录时改名会同步到 tailnet。", "Empty is bowel-android. Renaming while logged in renames it on the tailnet."), func() {
+			hostHint := strings.ReplaceAll(i18n.T("留空用 bowel-android。已登录时改名会同步到 tailnet。", "Empty is bowel-android. Renaming while logged in renames it on the tailnet."), "bowel-android", tailnetHostname)
+			optRow(p, i18n.T("设备名", "Device name"), hostHint, func() {
 				u.optText(p, "tn-host", i18n.T("设备名", "Device name"), func() string { return t().Hostname }, 170, func(v string) {
 					v = strings.TrimSpace(v)
 					u.setOpt(func(s *settings.Settings) { s.Tailnet.Hostname = v })
@@ -200,8 +215,8 @@ func (u *UI) tailnetLoginBlock(p *pal) {
 			ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 				switch {
 				case link:
-					phoneBtn(p, i18n.T("打开登录链接", "Open the login link"), true).Key("tn-open").OnClick(func() { u.tailnetOpen(st.LoginURL) })
-					phoneBtn(p, i18n.T("复制链接", "Copy the link"), false).Key("tn-copy").OnClick(func() {
+					tailnetBtn(p, i18n.T("打开登录链接", "Open the login link"), true).Key("tn-open").OnClick(func() { u.tailnetOpen(st.LoginURL) })
+					tailnetBtn(p, i18n.T("复制链接", "Copy the link"), false).Key("tn-copy").OnClick(func() {
 						c.WriteClipboard(st.LoginURL)
 						c.Toast(i18n.T("已复制", "Copied"))
 					})
@@ -210,14 +225,14 @@ func (u *UI) tailnetLoginBlock(p *pal) {
 					if k.busy {
 						label = i18n.T("正在登录…", "Logging in…")
 					}
-					b := phoneBtn(p, label, true).Key("tn-login-btn")
+					b := tailnetBtn(p, label, true).Key("tn-login-btn")
 					if k.busy {
 						b.Disabled(true)
 					} else {
 						b.OnClick(u.tailnetLogin)
 					}
 				}
-				phoneBtn(p, i18n.T("退出登录", "Log out"), false).Key("tn-logout").OnClick(func() { tn.confirm.Set(true) })
+				tailnetBtn(p, i18n.T("退出登录", "Log out"), false).Key("tn-logout").OnClick(func() { tn.confirm.Set(true) })
 			})
 		})
 	})
@@ -228,10 +243,28 @@ func (u *UI) tailnetLoginBlock(p *pal) {
 		return i18n.T("这台设备会忘掉登录状态，下次要重新登录。在 Tailscale 后台还能看到它，需要的话在那里删除。", "This device forgets its login and will log in anew. It stays in the Tailscale admin console: remove it there if you want.")
 	}
 	// Made again when the control server is another kind: the sheet's
-	// sentence is a value.
+	// sentence is a value. The phone slides up its action sheet; the
+	// settings window has no such layer, so the question opens in place.
+	title := i18n.T("退出 Tailscale 登录", "Log out of Tailscale")
 	ui.DynamicOn(body, func(body string) {
-		phoneActions(p, tn.confirm, i18n.T("退出 Tailscale 登录", "Log out of Tailscale"), body, func() []phoneAction {
-			return []phoneAction{{label: i18n.T("退出", "Log out"), danger: true, run: u.tailnetLogout}}
+		if tailnetPhoneUI() {
+			phoneActions(p, tn.confirm, title, body, func() []phoneAction {
+				return []phoneAction{{label: i18n.T("退出", "Log out"), danger: true, run: u.tailnetLogout}}
+			})
+			return
+		}
+		ui.Show(tn.confirm.Get, func() {
+			cardFrame(ui.Column().Key("tn-logout-ask"), p).Style(style.Gap(8), style.Padding(10, 12), style.Width(style.Fill)).Children(func() {
+				ui.Text(title).Style(style.FontSize(textRow), style.FontWeight(600), style.TextColor(p.ink))
+				ui.Text(body).Style(style.FontSize(textBody), style.TextColor(p.mute))
+				ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
+					tailnetBtn(p, i18n.T("取消", "Cancel"), false).Key("tn-logout-cancel").OnClick(func() { tn.confirm.Set(false) })
+					tailnetBtn(p, i18n.T("确认退出", "Log out"), true).Key("tn-logout-ok").OnClick(func() {
+						tn.confirm.Set(false)
+						u.tailnetLogout()
+					})
+				})
+			})
 		})
 	})
 }
@@ -267,9 +300,9 @@ func (u *UI) tailnetLogBlock(p *pal) {
 				if k.open {
 					label = i18n.T("只看最近", "Latest only")
 				}
-				phoneBtn(p, label, false).Key("tn-log-all").OnClick(func() { tn.logOpen.Set(!tn.logOpen.Peek()) })
+				tailnetBtn(p, label, false).Key("tn-log-all").OnClick(func() { tn.logOpen.Set(!tn.logOpen.Peek()) })
 			}
-			phoneBtn(p, i18n.T("复制日志", "Copy the log"), false).Key("tn-log-copy").OnClick(func() {
+			tailnetBtn(p, i18n.T("复制日志", "Copy the log"), false).Key("tn-log-copy").OnClick(func() {
 				c.WriteClipboard(strings.Join(lines, "\n"))
 				c.Toast(i18n.T("已复制", "Copied"))
 			})
@@ -321,7 +354,7 @@ func (u *UI) tailnetLogin() {
 		return
 	}
 	if u.snap.Peek().Core.State != "running" {
-		u.setToast(i18n.T("先开启 VPN", "Turn the VPN on first"))
+		u.setToast(tailnetCoreMissing())
 		return
 	}
 	u.set.tn.busy.Set(true)

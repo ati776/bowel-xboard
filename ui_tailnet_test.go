@@ -15,7 +15,9 @@ func onTailnetPage(t *testing.T) {
 	secs := slices.Clone(settingsSections)
 	groups := slices.Clone(settingsGroups)
 	tailnetRegister()
-	settingsGroups[1].ids = append(slices.Clone(settingsGroups[1].ids), "tailnet")
+	if !slices.Contains(settingsGroups[1].ids, "tailnet") {
+		settingsGroups[1].ids = append(slices.Clone(settingsGroups[1].ids), "tailnet")
+	}
 	t.Cleanup(func() { settingsSections, settingsGroups = secs, groups })
 }
 
@@ -88,6 +90,91 @@ func TestPhoneTailnetPage(t *testing.T) {
 	tt.Advance(time.Second)
 	if tn := u.shownSettings().Tailnet; tn.StateID == "" || tn.AuthKey != "" {
 		t.Errorf("logging out kept the node: %+v", tn)
+	}
+	noUntracked(t, tt)
+}
+
+// The built-in Tailscale page in the desktop settings window: the node's
+// options use the window's buttons and ask before logging out in place,
+// with no phone page or sliding sheet involved.
+func TestDesktopTailnetPage(t *testing.T) {
+	onTailnetPage(t)
+	u := snapUI()
+	u.editSnap(func(s *Snapshot) { s.Core.State = "stopped" })
+	tt := ui.NewTesterWith(u.settingsView, 760, 660, ui.TesterOptions{})
+	tt.Advance(time.Second)
+	if err := sideClick(tt, "Tailscale"); err != nil {
+		t.Fatalf("no Tailscale in the sidebar: %v: %q", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("内置 Tailscale") || !tt.HasText("未开启") {
+		t.Fatalf("off page lacks its title: %q", tt.Texts())
+	}
+	if tt.HasText("Android 同时只能有一个 VPN") {
+		t.Errorf("the desktop page has the Android-only note: %q", tt.Texts())
+	}
+	if err := tt.Click("内置 Tailscale"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !u.shownSettings().Tailnet.On {
+		t.Fatal("the switch did not turn the node on")
+	}
+	for _, s := range []string{"开启接管后可用", "设备名", "控制服务器", "Auth key", "登录", "退出登录", "自动登录", "日志"} {
+		if !tt.HasText(s) {
+			t.Errorf("on page lacks %q: %q", s, tt.Texts())
+		}
+	}
+	if !tt.HasText("bowel-") {
+		t.Errorf("the device name hint lacks its default: %q", tt.Texts())
+	}
+
+	// Waiting for the browser login: the link and the buttons for it.
+	u.editSnap(func(s *Snapshot) { s.Core.State = "running" })
+	tnet.take(`level=info msg="[Tailscale](Tailscale-net) tsnet starting with hostname bowel-desktop"`)
+	tnet.take(`level=info msg="[Tailscale](Tailscale-net) To start this tsnet server, restart with TS_AUTHKEY set, or go to: https://login.tailscale.com/a/abc"`)
+	u.set.outside.Update(func(n int) int { return n + 1 })
+	tt.Frame()
+	for _, s := range []string{"需要登录", "https://login.tailscale.com/a/abc", "打开登录链接", "复制链接"} {
+		if !tt.HasText(s) {
+			t.Errorf("login lacks %q: %q", s, tt.Texts())
+		}
+	}
+
+	// Logging out asks in place, cancel keeps the node, confirming forgets it.
+	if err := tt.Click("退出登录"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !u.set.tn.confirm.Peek() || !tt.HasText("退出 Tailscale 登录") || !tt.HasText("取消") {
+		t.Fatalf("logging out did not ask in place: %q", tt.Texts())
+	}
+	// The question opens under the login block, past the window's foot:
+	// scroll the pane to reach its buttons.
+	scrollPane := func(dy float32) {
+		tt.Scroll(ui.Point{X: 560, Y: 420}, 0, dy)
+		tt.Advance(300 * time.Millisecond)
+	}
+	scrollPane(600)
+	if err := tt.Click("取消"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if u.set.tn.confirm.Peek() || tt.HasText("退出 Tailscale 登录") {
+		t.Fatalf("cancel did not close the question: %q", tt.Texts())
+	}
+	scrollPane(-1200)
+	if err := tt.Click("退出登录"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	scrollPane(600)
+	if err := tt.Click("确认退出"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tn := u.shownSettings().Tailnet; tn.StateID == "" || tn.AuthKey != "" || u.set.tn.confirm.Peek() {
+		t.Errorf("logging out kept the node or the question: %+v", tn)
 	}
 	noUntracked(t, tt)
 }

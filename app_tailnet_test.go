@@ -35,8 +35,13 @@ func tailnetOverlayOf(t *testing.T, o devnet.Overlay) *devnet.Tsnet {
 func TestOverlayWithTailnet(t *testing.T) {
 	var s settings.Settings
 	s.Tailnet = settings.Tailnet{On: true, StateID: "ab12", Domain: "tail.example.com"}
+	// The standard build has the node off outside Android; a build with
+	// builtin_tailscale has it on, so put it off for this check.
+	was := canTailnet
+	canTailnet = false
+	t.Cleanup(func() { canTailnet = was })
 	if n := tailnetOverlayOf(t, overlayOf(s, devnet.Env{})); n != nil {
-		t.Fatalf("off Android the overlay has the node: %+v", n)
+		t.Fatalf("with the node off the overlay has it: %+v", n)
 	}
 	onTailnet(t)
 	o := overlayOf(s, devnet.Env{})
@@ -162,7 +167,11 @@ func TestTailnetRemoveOthers(t *testing.T) {
 // ahead of the LAN's DIRECT (issue 474).
 func TestTailnetAcceptRoutesSettings(t *testing.T) {
 	a, _ := nodeApp(t)
-	withCore(t, a) // the node stays out of the core: canTailnet is off yet
+	// Keep the node out of the real core whatever the build's default.
+	was := canTailnet
+	canTailnet = false
+	t.Cleanup(func() { canTailnet = was })
+	withCore(t, a)
 	srv := a.mcpServer()
 	update := func(node string) error {
 		_, err := callTool(t, srv, &mcp.Session{}, "update_settings",
