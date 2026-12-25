@@ -91,7 +91,7 @@ func newSettingsUI() settingsUI {
 		rec:     hotkeyRec{on: ui.NewSignal(false), hint: ui.NewSignal("")},
 		busy:    ui.NewSignalFunc(map[string]bool(nil), maps.Equal),
 		outside: ui.NewSignal(0),
-		tn:      tailnetUI{busy: ui.NewSignal(false), copy: ui.NewSignal(""), logOpen: ui.NewSignal(false), confirm: ui.NewSignal(false)},
+		tn:      tailnetUI{busy: ui.NewSignal(false), copy: ui.NewSignal(""), logOpen: ui.NewSignal(false), confirm: ui.NewSignal(false), peers: ui.NewSignal[*tailnetPeersView](nil), peersBack: ui.NewSignal(false)},
 	}
 }
 

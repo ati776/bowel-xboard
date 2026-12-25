@@ -24,6 +24,7 @@ import (
 	"github.com/oboo/moho/internal/core"
 	"github.com/oboo/moho/internal/devnet"
 	"github.com/oboo/moho/internal/i18n"
+	"github.com/oboo/moho/internal/mihomo"
 	"github.com/oboo/moho/internal/settings"
 )
 
@@ -285,6 +286,21 @@ func (a *App) tailnetLogin(ctx context.Context) (tailnetStatus, error) {
 		case <-time.After(300 * time.Millisecond):
 		}
 	}
+}
+
+// tailnetPeers asks the core for the node's tailnet: its state and every
+// device in it, online or not.
+func (a *App) tailnetPeers(ctx context.Context) (mihomo.TailscaleStatus, error) {
+	if !canTailnet {
+		return mihomo.TailscaleStatus{}, errors.New("Tailscale is not available in this build")
+	}
+	c, err := a.core.Client()
+	if err != nil {
+		return mihomo.TailscaleStatus{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return c.TailscaleStatus(ctx, devnet.TailscaleOutbound)
 }
 
 // tailnetLogout forgets the node: the next start logs in anew. The core

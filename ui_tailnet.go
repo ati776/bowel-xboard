@@ -29,6 +29,10 @@ func init() {
 	phonePage("/settings/tailnet", func(u *UI, p *pal, r *ui.Route) {
 		u.phoneSettingsPage(p, r, "tailnet")
 	})
+	phonePage("/settings/tailnet/peers", func(u *UI, p *pal, r *ui.Route) {
+		r.Title(i18n.T("Tailscale 客户端", "Tailscale devices"))
+		u.phoneTailnetPeersPage(p)
+	})
 	if canTailnet {
 		tailnetRegister()
 		return
@@ -56,10 +60,12 @@ var tailnetIcon = icon(`<circle cx="5" cy="5" r="1.6"/><circle cx="12" cy="5" r=
 
 // tailnetUI is the page's own state; the main thread's alone.
 type tailnetUI struct {
-	busy    *ui.Signal[bool]   // a login under way
-	copy    *ui.Signal[string] // a link to copy, the browser not having opened it
-	confirm *ui.Signal[bool]   // 退出登录's sheet (phoneActions)
-	logOpen *ui.Signal[bool]   // the log shown whole
+	busy      *ui.Signal[bool]              // a login under way
+	copy      *ui.Signal[string]            // a link to copy, the browser not having opened it
+	confirm   *ui.Signal[bool]              // 退出登录's sheet (phoneActions)
+	logOpen   *ui.Signal[bool]              // the log shown whole
+	peers     *ui.Signal[*tailnetPeersView] // the clients page's last reading
+	peersBack *ui.Signal[bool]              // the desktop page shows the clients list
 }
 
 // tailnetNow is the node as the page shows it: under the settings shown,
@@ -95,7 +101,17 @@ func tailnetStateWord(st tailnetStatus, coreUp bool) string {
 	return ""
 }
 
-func (u *UI) tailnetSection(p *pal, _ settings.Settings) {
+func (u *UI) tailnetSection(p *pal, s settings.Settings) {
+	tn := &u.set.tn
+	ui.Show(func() bool { return !tailnetPhoneUI() && tn.peersBack.Get() }, func() {
+		u.tailnetPeersBody(p, true)
+	})
+	ui.Show(func() bool { return tailnetPhoneUI() || !tn.peersBack.Get() }, func() {
+		u.tailnetSectionBody(p, s)
+	})
+}
+
+func (u *UI) tailnetSectionBody(p *pal, _ settings.Settings) {
 	c := ui.Current()
 	tn := &u.set.tn
 	ui.Watch(tn.copy.Get, func(link, _ string) {
@@ -124,6 +140,15 @@ func (u *UI) tailnetSection(p *pal, _ settings.Settings) {
 				}
 			})
 		optShow(func() bool { return t().On }, func() {
+			optRow(p, i18n.T("Tailscale 客户端", "Tailscale devices"), i18n.T("查看 tailnet 中的所有设备，包括在线和不在线、IP 地址等", "See every device in the tailnet, online or not: IP addresses, OS and more"), func() {
+				tailnetBtn(p, i18n.T("查看客户端", "View devices"), false).Key("tn-peers-open").OnClick(func() {
+					if tailnetPhoneUI() {
+						u.phonePush("/settings/tailnet/peers")
+					} else {
+						tn.peersBack.Set(true)
+					}
+				})
+			})
 			hostHint := strings.ReplaceAll(i18n.T("留空用 bowel-android。已登录时改名会同步到 tailnet。", "Empty is bowel-android. Renaming while logged in renames it on the tailnet."), "bowel-android", tailnetHostname)
 			optRow(p, i18n.T("设备名", "Device name"), hostHint, func() {
 				u.optText(p, "tn-host", i18n.T("设备名", "Device name"), func() string { return t().Hostname }, 170, func(v string) {
