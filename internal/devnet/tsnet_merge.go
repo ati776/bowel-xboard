@@ -14,6 +14,15 @@ import (
 func (o Overlay) WithTsnet(t Tsnet) Overlay {
 	ts := TsnetOverlay(t)
 	notTs := func(r Rule) bool { return r.Target == TailscaleOutbound }
+	isMeshCIDR := func(entry string) bool { return slices.Contains(meshCIDRs, entry) }
+	// The system proxy and TUN used to hand the tailnet's ranges to the
+	// Tailscale app's interface, so o left them out. The node is the one
+	// interface now and the core must see the tailnet: TUN has to route
+	// it in and the system proxy has to send it to the core, not bypass
+	// it for a system Tailscale that may be off or logged out.
+	withoutTailnetCIDRs := func(list []string) []string {
+		return slices.DeleteFunc(slices.Clone(list), isMeshCIDR)
+	}
 	// A developer network's DIRECT rule for a tailnet name must not take
 	// the name out of fake-ip: only the node can resolve it, and a public
 	// server answers NXDOMAIN for it. Its domain rules come first in the
@@ -35,8 +44,8 @@ func (o Overlay) WithTsnet(t Tsnet) Overlay {
 		return false
 	}
 	out := Overlay{
-		Bypass:       slices.Clone(o.Bypass),
-		NoProxy:      slices.Clone(o.NoProxy),
+		Bypass:       withoutTailnetCIDRs(o.Bypass),
+		NoProxy:      withoutTailnetCIDRs(o.NoProxy),
 		FakeIPFilter: slices.DeleteFunc(merge(o.FakeIPFilter, ts.FakeIPFilter), tailnet),
 		Policy: slices.DeleteFunc(slices.Clone(o.Policy), func(p Policy) bool {
 			return strings.HasSuffix(p.Server, "#"+TailscaleOutbound)
@@ -46,7 +55,7 @@ func (o Overlay) WithTsnet(t Tsnet) Overlay {
 		Hosts:      maps.Clone(o.Hosts),
 		Rules:      append(slices.Clone(ts.Rules), slices.DeleteFunc(slices.Clone(o.Rules), notTs)...),
 		Outbounds:  append(slices.Clone(ts.Outbounds), slices.DeleteFunc(slices.Clone(o.Outbounds), func(b Outbound) bool { return b.Name == TailscaleOutbound })...),
-		TunExclude: slices.Clone(o.TunExclude),
+		TunExclude: withoutTailnetCIDRs(o.TunExclude),
 		SniffSkip:  slices.Clone(o.SniffSkip),
 		domains:    merge(ts.domains, o.domains),
 		prefixes:   slices.Clone(ts.prefixes),

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/oboo/moho/internal/core"
 	"github.com/oboo/moho/internal/i18n"
 )
 
@@ -35,7 +36,7 @@ func tree() *Command {
 	}
 	return &Command{
 		Name:  "bowel",
-		Short: words{"大水牛Pro：mihomo 代理客户端。不带命令时打开应用，带命令时操作运行中的 大水牛Pro。", "大水牛Pro, a client for the mihomo proxy core. Without a command it opens the app; with one it drives the running 大水牛Pro."},
+		Short: words{"大水牛Pro 代理客户端。不带命令时打开应用，带命令时操作运行中的 大水牛Pro。", "大水牛Pro, a proxy client. Without a command it opens the app; with one it drives the running 大水牛Pro."},
 		Examples: []string{
 			"bowel status",
 			"bowel on",
@@ -306,7 +307,7 @@ func (c *Ctx) statusFacts(st status) [][]string {
 	if st.Version != "" {
 		ver += " " + st.Version
 	}
-	coreText := "mihomo " + st.Core.Version
+	coreText := core.DisplayName() + " " + st.Core.Version
 	if st.Core.State != "running" {
 		coreText = i18n.T("内核", "core") + " " + st.Core.State
 		if st.Core.Error != "" {

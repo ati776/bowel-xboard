@@ -47,12 +47,38 @@ func TestWithTsnet(t *testing.T) {
 	if !o.Covers("DOMAIN-SUFFIX,a.tail.example.com") || !o.Covers("IP-CIDR,100.70.0.0/16") || !o.Covers("DOMAIN,git.corp.example") {
 		t.Error("Covers lost a side of the merge")
 	}
-	if !slices.Equal(o.TunExclude, dev.TunExclude) || !slices.Equal(o.SystemDNS, dev.SystemDNS) {
+	if !slices.Equal(o.SystemDNS, dev.SystemDNS) {
 		t.Error("the developer overlay's own lists changed")
 	}
 	// dev is left as it was.
 	if dev.Outbounds[0].Iface != "utun4" || dev.Outbounds[0].Tsnet != nil {
 		t.Errorf("the merge wrote into its receiver: %+v", dev.Outbounds)
+	}
+}
+
+// The node owns the tailnet, so TUN has to route the tailnet's ranges into
+// the core and the system proxy has to send them to the core. The Tailscale
+// app's interface is gone from the merged overlay; its bypass and TUN
+// exclusions for 100.64.0.0/10 and fd7a:115c:a1e0::/48 must go too.
+func TestWithTsnetTailnetNotExcluded(t *testing.T) {
+	app := Tailscale{Iface: "utun4", Suffix: "tail1234.ts.net", MagicDNS: true}
+	dev := Compile(Options{Extra: []string{"10.8.0.0/16"}}, Env{Tailscale: app})
+	if !slices.Contains(dev.TunExclude, "100.64.0.0/10") || !slices.Contains(dev.Bypass, "100.64.0.0/10") {
+		t.Fatalf("the app's interface no longer excludes the tailnet: %+v / %+v", dev.TunExclude, dev.Bypass)
+	}
+	o := dev.WithTsnet(Tsnet{Hostname: "h"})
+	for _, list := range [][]string{o.TunExclude, o.Bypass, o.NoProxy} {
+		for _, c := range meshCIDRs {
+			if slices.Contains(list, c) {
+				t.Errorf("the node's range %s stays excluded: %v", c, list)
+			}
+		}
+	}
+	if !slices.Contains(o.TunExclude, "192.168.0.0/16") {
+		t.Errorf("an unrelated TUN exclusion was dropped: %v", o.TunExclude)
+	}
+	if !slices.Contains(dev.TunExclude, "100.64.0.0/10") {
+		t.Errorf("the source overlay was changed: %v", dev.TunExclude)
 	}
 }
 

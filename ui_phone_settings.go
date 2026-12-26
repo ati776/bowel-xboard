@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/oboo/moho/internal/core"
 	"github.com/oboo/moho/internal/i18n"
 )
 
@@ -369,10 +370,10 @@ func (u *UI) phoneSettingsGroups(p *pal, open func(id string), main bool) {
 			}
 		})
 	}
-	core := func() Core { return u.snap.Get().Core }
+	getCore := func() Core { return u.snap.Get().Core }
 	ui.Row().Style(style.Gap(space2), style.Padding(space5, phoneX, 0, phoneX), style.Align(style.Center)).Children(func() {
 		ui.Box().Style(style.Width(7), style.Height(7), style.Radius(p.r(radiusTag)), style.NoShrink(true), style.Background(func() style.Color {
-			switch core().State {
+			switch getCore().State {
 			case "running":
 				return p.good
 			case "error":
@@ -383,8 +384,8 @@ func (u *UI) phoneSettingsGroups(p *pal, open func(id string), main bool) {
 			return p.faint
 		}))
 		ui.Text(func() string {
-			cs := core()
-			ver := "mihomo"
+			cs := getCore()
+			ver := core.DisplayName()
 			if cs.Version != "" {
 				ver += " " + cs.Version
 			}

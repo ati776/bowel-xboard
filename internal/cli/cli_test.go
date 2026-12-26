@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oboo/moho/internal/core"
 	"github.com/oboo/moho/internal/i18n"
 	"github.com/oboo/moho/internal/mcp"
 )
@@ -350,7 +351,7 @@ func TestRender(t *testing.T) {
 	env := Env{Socket: socket}
 
 	code, out, _ := run(t, env, "status")
-	for _, want := range []string{"● Node down  AI has no node", "大水牛Pro 0.2.2 · mihomo v1.19.0 · no window", "Rule",
+	for _, want := range []string{"● Node down  AI has no node", "大水牛Pro 0.2.2 · " + core.DisplayName() + " v1.19.0 · no window", "Rule",
 		"system proxy on · TUN off · port 7899", "↓ 2.00 KB/s", "today ↓ 5.00 GB", "3 connections", "🇭🇰 香港 01 (Auto)", "Direct"} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Errorf("status lacks %q:\n%s", want, out)

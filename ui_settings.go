@@ -780,9 +780,9 @@ func (u *UI) settingsSidebar(p *pal, page bool) {
 			}))
 			ver := func() string {
 				if v := u.snap.Get().Core.Version; v != "" {
-					return "mihomo " + v
+					return core.DisplayName() + " " + v
 				}
-				return "mihomo"
+				return core.DisplayName()
 			}
 			// MinWidth(0): a line that doesn't wrap is otherwise as wide as
 			// its words, and a long version runs into the pane.
@@ -1448,7 +1448,7 @@ func (u *UI) accentSwatch(p *pal, hex, name string, on bool) {
 }
 
 func (u *UI) inboundSection(p *pal, _ settings.Settings) {
-	sectionNote(p, i18n.T("流量从哪里进到 mihomo", "Where traffic enters mihomo"))
+	sectionNote(p, i18n.T("流量从哪里进到 "+core.DisplayName(), "Where traffic enters "+core.DisplayName()))
 	optGroup(p, "", func() {
 		optRow(p, i18n.T("混合端口", "Mixed port"), i18n.T("HTTP 和 SOCKS5 共用一个端口，系统代理指向它", "One port for both HTTP and SOCKS5; the system proxy points at it"), func() {
 			u.optNumber(p, "port", i18n.T("混合端口", "Mixed port"), func() int { return u.shownSettings().MixedPort }, "", func(v int) {
@@ -1543,7 +1543,7 @@ func ipv6Note(mode core.IPv6Mode, st devnet.IPv6State) string {
 }
 
 func (u *UI) coreSection(p *pal, _ settings.Settings) {
-	sectionNote(p, i18n.T("mihomo 自己的行为", "How mihomo itself behaves"))
+	sectionNote(p, i18n.T(core.DisplayName()+" 自己的行为", "How "+core.DisplayName()+" itself behaves"))
 	optGroup(p, "", func() {
 		optRow(p, i18n.T("日志级别", "Log level"), i18n.T("「活动 · 日志」里内核日志的详细程度", "How detailed the core's log under Activity · Log is"), func() {
 			// Five levels: a menu, not a row of segments.
@@ -1649,7 +1649,7 @@ func (u *UI) dnsSection(p *pal, _ settings.Settings) {
 		return i18n.T("域名怎么解析成 IP", "How domains resolve to IPs")
 	})
 	optGroup(p, "", func() {
-		u.optSwitch(p, "dns", i18n.T("内置 DNS", "Built-in DNS"), i18n.T("不开 TUN 时也由 mihomo 解析域名，而不是系统", "Let mihomo resolve domains instead of the system, even without TUN"),
+		u.optSwitch(p, "dns", i18n.T("内置 DNS", "Built-in DNS"), i18n.T("不开 TUN 时也由 "+core.DisplayName()+" 解析域名，而不是系统", "Let "+core.DisplayName()+" resolve domains instead of the system, even without TUN"),
 			func() bool { return u.shownSettings().DNS || tunOn() }, func(s *settings.Settings, on bool) { s.DNS = on }, tunOn)
 		optRow(p, i18n.T("增强模式", "Enhanced mode"), i18n.T("fake-ip 更快；redir-host 返回真实 IP，兼容性更好", "fake-ip is faster; redir-host returns real IPs and is more compatible"), func() {
 			u.optChoice(p, "dnsmode", i18n.T("增强模式", "Enhanced mode"), core.DNSModes, func() string { return u.shownSettings().DNSMode }, func(v string) {
@@ -1821,7 +1821,7 @@ func (u *UI) tunSection(p *pal, _ settings.Settings) {
 			u.optSwitch(p, "sysdns", i18n.T("接管系统 DNS", "Take over system DNS"), i18n.T("TUN 开着时把各网络服务的 DNS 设为 1.0.0.1 等公网地址，让查询进 TUN；关闭 TUN 或退出时还原", "While TUN is on, set every network service's DNS to public addresses such as 1.0.0.1, so that queries enter TUN; put back when TUN goes off or 大水牛Pro quits"),
 				takeDNS, func(s *settings.Settings, on bool) { s.TunKeepDNS = !on })
 		}
-		u.optListRow(p, optListOf{"hijack", "DNS 劫持", "DNS hijack", "发到这些地址的 DNS 查询交给 mihomo，如 any:53", "DNS queries to these addresses go to mihomo, as any:53",
+		u.optListRow(p, optListOf{"hijack", "DNS 劫持", "DNS hijack", "发到这些地址的 DNS 查询交给 " + core.DisplayName() + "，如 any:53", "DNS queries to these addresses go to " + core.DisplayName() + ", as any:53",
 			func(s settings.Settings) []string { return s.DNSHijack }, func(s *settings.Settings, v []string) { s.DNSHijack = v }})
 	})
 }
@@ -1908,7 +1908,7 @@ func (u *UI) aboutRows() [][2]string {
 		{i18n.T("内核版本", "Core version"), ver},
 		{i18n.T("内核状态", "Core state"), state},
 		{i18n.T("运行配置", "Running config"), path},
-		{i18n.T("代理内核", "Proxy core"), i18n.T("mihomo · GPL-3.0 · 不提供任何担保 · 许可证随应用附带，源码见 github.com/21stware/bowel/releases", "mihomo · GPL-3.0 · no warranty · license included in the app, source at github.com/21stware/bowel/releases")},
+		{i18n.T("代理内核", "Proxy core"), i18n.T(coreLicenseZh, coreLicenseEn)},
 	}
 	if snap.Core.Memory > 0 {
 		rows = append(rows, [2]string{i18n.T("内核内存", "Core memory"), fmtBytes(snap.Core.Memory)})
@@ -1947,7 +1947,7 @@ func (u *UI) aboutSection(p *pal, _ settings.Settings) {
 			btn(p, i18n.T("官网", "Website")).Key("website").OnClick(func() { u.browse(siteURL) })
 		})
 		u.updateRow(p)
-		optRow(p, i18n.T("运行配置", "Running config"), i18n.T("大水牛Pro 生成、mihomo 正在用的配置文件", "The config file 大水牛Pro writes and mihomo runs on"), func() {
+		optRow(p, i18n.T("运行配置", "Running config"), i18n.T("大水牛Pro 生成、"+core.DisplayName()+" 正在用的配置文件", "The config file 大水牛Pro writes and "+core.DisplayName()+" runs on"), func() {
 			btn(p, revealLabel()).Key("reveal").OnClick(func() {
 				if u.app != nil {
 					go func() {
