@@ -95,14 +95,14 @@ func TestTailnetLines(t *testing.T) {
 	if st := tnet.status(); st.State != "login" || st.LoginURL != "https://login.tailscale.com/a/abc" {
 		t.Errorf("login: %+v", st)
 	}
-	// Newer cores report Starting here while the node is still coming up.
+	// Newer cores report Starting here while the login link is still valid.
 	tnet.take(line("info", "AuthLoop: state is Starting; done"))
-	if st := tnet.status(); st.State != "starting" || st.LoginURL != "" {
-		t.Errorf("AuthLoop starting: %+v", st)
+	if st := tnet.status(); st.State != "login" || st.LoginURL != "https://login.tailscale.com/a/abc" {
+		t.Errorf("AuthLoop starting after login link: %+v", st)
 	}
 	tnet.take(line("info", "backend state is Starting"))
-	if st := tnet.status(); st.State != "starting" {
-		t.Errorf("backend starting: %+v", st)
+	if st := tnet.status(); st.State != "login" || st.LoginURL != "https://login.tailscale.com/a/abc" {
+		t.Errorf("backend starting after login link: %+v", st)
 	}
 	tnet.take(line("info", "backend state is Running"))
 	if st := tnet.status(); st.State != "on" || st.LoginURL != "" {

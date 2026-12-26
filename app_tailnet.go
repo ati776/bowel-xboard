@@ -150,6 +150,10 @@ func tailnetRead(line string, d *tailnetStatus) {
 		msg = rest
 	}
 	msg = strings.TrimRight(msg, `"`)
+	// A login link the core has printed stays on screen while the node is still
+	// starting: newer cores follow the link with an AuthLoop Starting line, and
+	// dropping the link there leaves the page on 连接中 with nothing to open.
+	login := d.State == "login" && d.LoginURL != ""
 	switch {
 	case strings.HasPrefix(msg, "tsnet starting"):
 		d.State, d.LoginURL, d.Error = "starting", "", ""
@@ -163,14 +167,16 @@ func tailnetRead(line string, d *tailnetStatus) {
 		case "Running":
 			d.State, d.LoginURL, d.Error = "on", "", ""
 		case "Starting":
-			d.State, d.LoginURL, d.Error = "starting", "", ""
+			if !login {
+				d.State, d.LoginURL, d.Error = "starting", "", ""
+			}
 		case "NeedsLogin":
 			d.State = "login"
 		}
 	case strings.HasPrefix(msg, "AuthLoop: state is"), strings.HasPrefix(msg, "Authkey is set; but state is"):
 		if strings.Contains(msg, "state is Running") {
 			d.State, d.LoginURL, d.Error = "on", "", ""
-		} else {
+		} else if !login {
 			d.State, d.LoginURL, d.Error = "starting", "", ""
 		}
 	case strings.Contains(line, "level=error") || strings.Contains(line, "level=warning") && strings.Contains(msg, "failed"):
