@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -94,17 +95,26 @@ func NormalizePanel(s string) (string, error) {
 	return strings.TrimRight(u.String(), "/"), nil
 }
 
-func retryableLoginError(err error) bool {
+// retryableNetworkError reports whether err is a network failure that can go
+// away on a fresh connection: a carrier closing the first TLS connection, a
+// dead keep-alive, a handshake or dial that timed out on a flaky mobile link.
+func retryableNetworkError(err error) bool {
 	if err == nil {
 		return false
 	}
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return true
 	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return true
+	}
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "connection reset by peer") ||
 		strings.Contains(msg, "broken pipe") ||
-		strings.Contains(msg, "use of closed network connection")
+		strings.Contains(msg, "use of closed network connection") ||
+		strings.Contains(msg, "tls handshake timeout") ||
+		strings.Contains(msg, "i/o timeout")
 }
 
 // Login signs in and returns the API token (Sanctum bearer token).
@@ -128,12 +138,13 @@ func Login(ctx context.Context, client *http.Client, panel, email, password stri
 	var status int
 	for attempt := 0; ; attempt++ {
 		env, status, err = call(ctx, client, http.MethodPost, base+"/api/v1/passport/auth/login", "", bytes.NewReader(body), "application/json")
-		if err == nil || attempt > 0 || !retryableLoginError(err) || ctx.Err() != nil {
+		if err == nil || attempt > 0 || !retryableNetworkError(err) || ctx.Err() != nil {
 			break
 		}
-		// A dropped keep-alive connection or a carrier closing the first
-		// TLS connection shows up as a bare EOF. One fresh attempt is safe
-		// for login and recovers without asking the user to tap again.
+		// A dropped keep-alive, a carrier closing the first TLS connection
+		// (EOF) or a TLS handshake that stalls on a cellular link (timeout)
+		// can succeed on a fresh connection. One fresh attempt is safe for
+		// login and recovers without asking the user to tap again.
 	}
 	if err != nil {
 		return "", err
@@ -329,6 +340,15 @@ func call(ctx context.Context, client *http.Client, method, endpoint, bearer str
 		req.Header.Set("Authorization", bearer)
 	}
 	resp, err := client.Do(req)
+	if err != nil && method == http.MethodGet && ctx.Err() == nil && retryableNetworkError(err) {
+		// A GET is safe to repeat. Mobile networks drop the first TLS
+		// connection or stall a handshake; one fresh request recovers the
+		// current call instead of waiting for the next poll.
+		if again, rerr := http.NewRequestWithContext(ctx, method, endpoint, body); rerr == nil {
+			again.Header = req.Header.Clone()
+			resp, err = client.Do(again)
+		}
+	}
 	if err != nil {
 		return envelope{}, 0, fmt.Errorf(i18n.T("无法连接 Xboard 面板：%w", "Cannot reach the Xboard panel: %w"), err)
 	}

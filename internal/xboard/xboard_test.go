@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -357,3 +359,65 @@ func TestSignInRetriesOnceAfterEOF(t *testing.T) {
 		t.Fatalf("logins = %d, account = %+v", logins.Load(), acct)
 	}
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// timeoutError surfaces as a net.Error with Timeout() true, like Go's
+// http TLS handshake timeout on a flaky mobile link.
+type timeoutError struct{}
+
+func (timeoutError) Error() string   { return "net/http: TLS handshake timeout" }
+func (timeoutError) Timeout() bool   { return true }
+func (timeoutError) Temporary() bool { return true }
+
+// A TLS handshake can stall on cellular networks while a fresh connection
+// succeeds. Login should retry once, as it does for EOF.
+func TestLoginRetriesOnceAfterTLSHandshakeTimeout(t *testing.T) {
+	var calls atomic.Int32
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if calls.Add(1) == 1 {
+			return nil, timeoutError{}
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(`{"data":{"auth_data":"Bearer timeout-token"}}`)),
+			Request:    r,
+		}, nil
+	})}
+	tok, err := Login(context.Background(), client, "https://panel.example", "a@b.c", "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 2 || tok != "Bearer timeout-token" {
+		t.Fatalf("calls = %d, token = %q", calls.Load(), tok)
+	}
+}
+
+// GETs are safe to repeat, so a stalled ticket poll should retry inside the
+// same call instead of waiting for the next 30-second tick.
+func TestFetchTicketsRetriesOnceAfterTLSHandshakeTimeout(t *testing.T) {
+	var calls atomic.Int32
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if calls.Add(1) == 1 {
+			return nil, timeoutError{}
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(`{"data":[{"id":1,"subject":"hi","status":0,"reply_status":0}]}`)),
+			Request:    r,
+		}, nil
+	})}
+	list, err := FetchTickets(context.Background(), client, "https://panel.example", "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 2 || len(list) != 1 || list[0].Subject != "hi" {
+		t.Fatalf("calls = %d, tickets = %+v", calls.Load(), list)
+	}
+}
+
+var _ net.Error = timeoutError{}
