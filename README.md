@@ -238,13 +238,13 @@ Bake a default panel address into the build (the form is pre-filled, and can sti
 
 Or set `MYGO_LDFLAGS="-X main.xboardDefaultPanel=https://panel.example.com"` yourself. For macOS (and all three platforms at once) push the repository to GitHub and run the **Xboard Build** workflow (Actions → Xboard Build → Run workflow), filling in the optional panel address. Without an address, type it in the app on first run.
 
-A separate Windows desktop edition with built-in Tailscale (its Settings page can enable a tsnet node, taking over the core's traffic) runs Smart Core, the Smart fork of mihomo, instead of mihomo. It is built with the `builtin_tailscale` tag, with the Smart Core Windows executable passed in `SMARTCORE_BIN`:
+A separate Windows desktop edition with built-in Tailscale (its Settings page can enable a tsnet node, taking over the core's traffic) uses the bundled official mihomo core. It is built with the `builtin_tailscale` tag:
 
 ```bash
-SMARTCORE_BIN=/path/to/mihomo-windows-amd64-compatible-alpha-smart-15d3fbb.exe ./scripts/build-smartcore-tailscale.sh https://panel.example.com
+./scripts/build-tailscale.sh https://panel.example.com
 ```
 
-Smart Core keeps mihomo's Tailscale outbound, TUN and controller, so the built-in Tailscale node and TUN work together. The regular Windows, Android and macOS builds stay on mihomo.
+mihomo keeps its Tailscale outbound, TUN and controller, so the built-in Tailscale node and TUN work together. The regular Windows, Android and macOS builds stay on mihomo too.
 
 ## Develop
 

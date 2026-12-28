@@ -1,5 +1,3 @@
-//go:build !builtin_tailscale
-
 package main
 
 // The standard builds' core is mihomo.
