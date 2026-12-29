@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Downloads the mihomo core for this machine (or $GOOS/$GOARCH) from the
-# official MetaCubeX release into resources/<os>-<arch>/bin/, where MyGo
-# picks it up as a platform resource. Then the core's notices and the geo
-# data, which every platform's app carries.
+# Builds the patched mihomo core for this machine (or $GOOS/$GOARCH) into
+# resources/<os>-<arch>/bin/, where MyGo picks it up as a platform resource.
+# The core is built from the pinned source with quic-go's connection ID
+# rotation disabled, so Hysteria2 nodes whose servers stall after a connection
+# ID change can authenticate. Then the core's notices and the geo data, which
+# every platform's app carries.
 #
 # GOOS=android: the notices and the geo data alone. Android's core is built
 # from source and patched (mobile/android/build.sh), not downloaded, and
@@ -21,6 +23,8 @@ elif [ "$OS" = ios ]; then
 else
   VERSION="${MIHOMO_VERSION:-v1.19.35}"
 fi
+QUIC_VERSION="${QUIC_VERSION:-v0.61.1-0.20260727080200-2548683b76f4}"
+QUIC_COMMIT="2548683b76f4"
 DEST="$ROOT/resources/$OS-$ARCH/bin"
 
 # fetch <repo> <tag> <asset> <file>: the release download URL can answer 504
@@ -80,6 +84,8 @@ $1
 
 Source code for this version:
   https://github.com/MetaCubeX/mihomo/tree/$VERSION
+Quic-go source (pinned commit):
+  https://github.com/metacubex/quic-go/tree/$QUIC_COMMIT
 A copy is attached to each bowel release:
   https://github.com/21stware/bowel/releases
 EOF
@@ -91,7 +97,45 @@ if [ -n "${MIHOMO_SOURCE_DIR:-}" ]; then
   mkdir -p "$MIHOMO_SOURCE_DIR"
   fetch_source "https://github.com/MetaCubeX/mihomo/archive/refs/tags/$VERSION.tar.gz" \
     "repos/MetaCubeX/mihomo/tarball/$VERSION" "$MIHOMO_SOURCE_DIR/mihomo-$VERSION-source.tar.gz"
+  fetch_source "https://github.com/metacubex/quic-go/archive/$QUIC_COMMIT.tar.gz" \
+    "repos/metacubex/quic-go/tarball/$QUIC_COMMIT" "$MIHOMO_SOURCE_DIR/quic-go-$QUIC_VERSION-$QUIC_COMMIT-source.tar.gz"
 fi
+}
+
+# build_patched_core builds mihomo from the same source as the official
+# release, with quic-go's connection ID rotation disabled. Some Hysteria2
+# servers stop acknowledging packets after the client switches to a new
+# connection ID, leaving the authentication stream stalled; keeping the
+# initial connection ID lets those nodes connect.
+build_patched_core() {
+  local modcache src qsrc work connid buildtime goamd64
+  modcache="$(go env GOMODCACHE)"
+  src="$modcache/github.com/metacubex/mihomo@$VERSION"
+  [ -d "$src" ] || go mod download "github.com/metacubex/mihomo@$VERSION"
+  qsrc="$modcache/github.com/metacubex/quic-go@$QUIC_VERSION"
+  [ -d "$qsrc" ] || go mod download "github.com/metacubex/quic-go@$QUIC_VERSION"
+  work="$(mktemp -d)"
+  cp -R "$src/." "$work/mihomo"
+  cp -R "$qsrc/." "$work/quic"
+  chmod -R u+w "$work"
+  connid="$work/quic/conn_id_manager.go"
+  perl -0pi -e 's/func \(h \*connIDManager\) shouldUpdateConnID\(\) bool \{.*?\n\}\n/func (h *connIDManager) shouldUpdateConnID() bool {\n\treturn false\n}\n/s' "$connid"
+  if cmp -s "$qsrc/conn_id_manager.go" "$connid"; then
+    echo "connIDManager.shouldUpdateConnID not found in quic-go $QUIC_VERSION" >&2
+    rm -rf "$work"
+    exit 1
+  fi
+  (cd "$work/mihomo" && go mod edit -replace="github.com/metacubex/quic-go=$work/quic")
+  buildtime="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  goamd64=""
+  [ "$ARCH" = amd64 ] && goamd64="GOAMD64=v1"
+  echo "building patched mihomo $VERSION for $OS-$ARCH"
+  (cd "$work/mihomo" && env CGO_ENABLED=0 GOOS="$OS" GOARCH="$ARCH" ${goamd64:+"$goamd64"} go build \
+    -trimpath -tags with_gvisor \
+    -ldflags "-s -w -X github.com/metacubex/mihomo/constant.Version=$VERSION -X github.com/metacubex/mihomo/constant.BuildTime=$buildtime" \
+    -o "$DEST/$BIN" .) || { rm -rf "$work"; exit 1; }
+  chmod +x "$DEST/$BIN"
+  rm -rf "$work"
 }
 
 if [ "$OS" = android ]; then
@@ -103,7 +147,10 @@ source below with these changes, which mobile/android/build.sh makes:
   - tunnel/tunnel.go: with a package-name resolver, the resolver alone
     finds the app behind a connection, as Android 10 and later require;
   - owner_android.go, from mobile/android/owner, is added to its main
-    package as that resolver.
+    package as that resolver;
+  - quic-go's conn_id_manager.go: connIDManager.shouldUpdateConnID returns
+    false, keeping the initial QUIC connection ID so Hysteria2 nodes whose
+    servers stall after a connection ID change can connect.
 bowel's source code, with build.sh and these files, is attached to each
 bowel release."
   source_copy
@@ -120,55 +167,25 @@ source below."
 fi
 mkdir -p "$DEST"
 
-if [ "$OS-$ARCH" = windows-amd64 ]; then
-  # The default amd64 build needs AVX2 (x86-64-v3): on older PCs the core
-  # never starts and Bowel shows no core at all. v1
-  # runs on any amd64 CPU, as on Intel Macs below.
-  MIHOMO_VARIANT="${MIHOMO_VARIANT-v1}"
-fi
 if [ "$OS" = windows ]; then
-  ASSET="mihomo-$OS-$ARCH${MIHOMO_VARIANT:+-$MIHOMO_VARIANT}-$VERSION.zip"; BIN="mihomo.exe"
+BIN="mihomo.exe"
 else
-  # MIHOMO_VARIANT picks a build for older CPUs: the Docker image takes
-  # amd64's "v1", which runs on the Atoms and Celerons of many NAS boxes,
-  # where the default build stops on an illegal instruction.
-  ASSET="mihomo-$OS-$ARCH${MIHOMO_VARIANT:+-$MIHOMO_VARIANT}-$VERSION.gz"; BIN="mihomo"
+BIN="mihomo"
 fi
 if [ "$OS" = darwin ]; then
-  # The name a release build's codesign makes the core's identifier of
-  # (dev.moho.app.core): macOS 27 shows the core who opens connections only
-  # under an identifier with a dot. See core.BinName.
-  BIN="dev.moho.app.core.bin"
-  rm -f "$DEST/mihomo" # the name before; mygo would bundle it as well
+# The name a release build's codesign makes the core's identifier of
+# (dev.moho.app.core): macOS 27 shows the core who opens connections only
+# under an identifier with a dot. See core.BinName.
+BIN="dev.moho.app.core.bin"
+rm -f "$DEST/mihomo" # the name before; mygo would bundle it as well
 fi
-if [ "$OS-$ARCH" = darwin-amd64 ]; then
-  # The default amd64 build needs AVX2 (x86-64-v3), which Rosetta does not
-  # run and some Intel Macs that run macOS 12, like the 2013 Mac Pro, lack.
-  MIHOMO_VARIANT="${MIHOMO_VARIANT-v1}"
-  ASSET="mihomo-$OS-$ARCH${MIHOMO_VARIANT:+-$MIHOMO_VARIANT}-$VERSION.gz"
-fi
-TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-fetch MetaCubeX/mihomo "$VERSION" "$ASSET" "$TMP/$ASSET"
-# Each step is on its own line so that set -e stops the script when one fails
-# (a failure on the left of && does not).
-if [ "$OS" = windows ]; then
-  # unzip is often missing (WSL, slim containers); Python's zipfile does the same.
-  if command -v unzip >/dev/null; then
-    unzip -o -q "$TMP/$ASSET" -d "$TMP/x"
-  elif command -v python3 >/dev/null; then
-    python3 -I -m zipfile -e "$TMP/$ASSET" "$TMP/x"
-  else
-    echo "need unzip or python3 to extract $ASSET" >&2
-    exit 1
-  fi
-  mv "$TMP"/x/*.exe "$DEST/$BIN"
-else
-  gunzip -c "$TMP/$ASSET" > "$DEST/$BIN"
-  chmod +x "$DEST/$BIN"
-fi
+build_patched_core
 "$DEST/$BIN" -v 2>/dev/null || true
 echo "installed $DEST/$BIN"
 
-notices "bowel runs the unmodified official binary ($ASSET) as a separate program."
+notices "bowel builds the mihomo binary from the pinned source as a separate
+program, with one change: quic-go's connIDManager.shouldUpdateConnID returns
+false, keeping the initial QUIC connection ID so Hysteria2 nodes whose servers
+stall after a connection ID change can connect."
 source_copy
 fetch_geo

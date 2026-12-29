@@ -30,6 +30,10 @@ clang="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host/bin"
 GOMODCACHE="$(go env GOMODCACHE)"
 src="$GOMODCACHE/github.com/metacubex/mihomo@$MIHOMO_VERSION"
 [ -d "$src" ] || go mod download "github.com/metacubex/mihomo@$MIHOMO_VERSION"
+QUIC_VERSION="$(awk '$1 == "github.com/metacubex/quic-go" { print $2 }' "$src/go.mod")"
+[ -n "$QUIC_VERSION" ] || { echo "quic-go version not found in mihomo $MIHOMO_VERSION go.mod" >&2; exit 1; }
+quic_src="$GOMODCACHE/github.com/metacubex/quic-go@$QUIC_VERSION"
+[ -d "$quic_src" ] || go mod download "github.com/metacubex/quic-go@$QUIC_VERSION"
 
 # Bringing up a TUN on Android makes mihomo read /data/system/packages.list,
 # which apps may not open. Per-app rules live in VpnService here, so that step
@@ -37,9 +41,22 @@ src="$GOMODCACHE/github.com/metacubex/mihomo@$MIHOMO_VERSION"
 # controller endpoints the bridge reloads through. It is patched in a copy, as
 # go does not allow -overlay to replace files in the module cache.
 patched="$(mktemp -d)"
-trap 'rm -rf "$patched"' EXIT
+patched_quic="$(mktemp -d)"
+trap 'rm -rf "$patched" "$patched_quic"' EXIT
 cp -R "$src/." "$patched"
 chmod -R u+w "$patched"
+cp -R "$quic_src/." "$patched_quic"
+chmod -R u+w "$patched_quic"
+
+# Some Hysteria2 servers stop acknowledging packets after the client switches
+# to a new QUIC connection ID. Keep the initial connection ID so authentication
+# can finish on those servers.
+quic_conn_id="$patched_quic/conn_id_manager.go"
+perl -0pi -e 's/func \(h \*connIDManager\) shouldUpdateConnID\(\) bool \{.*?\n\}\n/func (h *connIDManager) shouldUpdateConnID() bool {\n\treturn false\n}\n/s' "$quic_conn_id"
+if cmp -s "$quic_src/conn_id_manager.go" "$quic_conn_id"; then
+	echo "connIDManager.shouldUpdateConnID not found in quic-go $QUIC_VERSION" >&2
+	exit 1
+fi
 android_tun=listener/sing_tun/server_android.go
 perl -0pi -e 's/(func \(l \*Listener\) buildAndroidRules\(tunOptions \*tun\.Options\) error \{\n).*?\n\}\n/$1\treturn nil\n}\n/s' \
 	"$patched/$android_tun"
@@ -64,7 +81,8 @@ fi
 cp "$here/owner/_mihomo/owner_android.go" "$patched/"
 (cd "$patched" && go mod edit \
 	-require=github.com/oboo/moho/mobile/android/owner@v0.0.0 \
-	-replace=github.com/oboo/moho/mobile/android/owner="$here/owner")
+	-replace=github.com/oboo/moho/mobile/android/owner="$here/owner" \
+	-replace=github.com/metacubex/quic-go="$patched_quic")
 
 # build_for abi compiler goenv... builds mihomo into <JNI_DIR>/<abi>.
 build_for() {
