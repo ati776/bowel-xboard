@@ -28,7 +28,13 @@ type appVersionResponse struct {
 type appVersionData struct {
 	WindowsVersion string `json:"windows_version"`
 	WindowsURL     string `json:"windows_download_url"`
-	MacOSVersion   string `json:"macos_version"`
+	// WindowsTailscaleVersion and WindowsTailscaleURL describe the separate
+	// built-in Tailscale edition. The standard Windows build ignores them;
+	// the Tailscale edition prefers them and falls back to the standard
+	// Windows fields when the panel has not configured them yet.
+	WindowsTailscaleVersion string `json:"windows_tailscale_version"`
+	WindowsTailscaleURL     string `json:"windows_tailscale_download_url"`
+	MacOSVersion            string `json:"macos_version"`
 	MacOSURL       string `json:"macos_download_url"`
 	// Optional per-architecture macOS downloads. When absent, the common
 	// macOS fields are used (which may point at a page to choose from).
@@ -36,7 +42,11 @@ type appVersionData struct {
 	MacOSArm64URL     string `json:"macos_arm64_download_url"`
 	MacOSAmd64Version string `json:"macos_amd64_version"`
 	MacOSAmd64URL     string `json:"macos_amd64_download_url"`
-	AndroidVersion    string `json:"android_version"`
+	// The panel uses macos_x64_* for the Intel build; accept both that and
+	// the macos_amd64_* spelling.
+	MacOSX64Version string `json:"macos_x64_version"`
+	MacOSX64URL     string `json:"macos_x64_download_url"`
+	AndroidVersion  string `json:"android_version"`
 	AndroidURL        string `json:"android_download_url"`
 }
 
@@ -58,15 +68,29 @@ func versionWithoutPrefix(v string) string {
 // appVersionFor picks the fields for goos/goarch from the panel's response.
 // macOS prefers an architecture-specific entry when the panel provides one.
 func appVersionFor(data appVersionData, goos, goarch string) (version, download string) {
+	return appVersionForEdition(data, goos, goarch, builtinTailscaleEdition)
+}
+
+// appVersionForEdition is appVersionFor with the Tailscale-edition choice made
+// explicit, so both editions can be tested on any platform.
+func appVersionForEdition(data appVersionData, goos, goarch string, tailscaleEdition bool) (version, download string) {
 	switch goos {
 	case "windows":
+		if tailscaleEdition && (data.WindowsTailscaleVersion != "" || data.WindowsTailscaleURL != "") {
+			return data.WindowsTailscaleVersion, data.WindowsTailscaleURL
+		}
 		return data.WindowsVersion, data.WindowsURL
 	case "darwin":
 		if goarch == "arm64" && (data.MacOSArm64Version != "" || data.MacOSArm64URL != "") {
 			return data.MacOSArm64Version, data.MacOSArm64URL
 		}
-		if goarch == "amd64" && (data.MacOSAmd64Version != "" || data.MacOSAmd64URL != "") {
-			return data.MacOSAmd64Version, data.MacOSAmd64URL
+		if goarch == "amd64" {
+			if data.MacOSAmd64Version != "" || data.MacOSAmd64URL != "" {
+				return data.MacOSAmd64Version, data.MacOSAmd64URL
+			}
+			if data.MacOSX64Version != "" || data.MacOSX64URL != "" {
+				return data.MacOSX64Version, data.MacOSX64URL
+			}
 		}
 		return data.MacOSVersion, data.MacOSURL
 	case "android":

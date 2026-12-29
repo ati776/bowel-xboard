@@ -12,3 +12,6 @@ const tailnetHostname = "bowel-android"
 
 // builtinCustomCore is false outside the built-in Tailscale edition.
 const builtinCustomCore = false
+
+// builtinTailscaleEdition is false outside the built-in Tailscale edition.
+const builtinTailscaleEdition = false

@@ -60,6 +60,39 @@ func TestAppVersionForMacArch(t *testing.T) {
 	}
 }
 
+func TestAppVersionForTailscaleEdition(t *testing.T) {
+	data := appVersionData{
+		WindowsVersion: "3.0.1", WindowsURL: "https://example.com/win.zip",
+		WindowsTailscaleVersion: "3.0.2", WindowsTailscaleURL: "https://example.com/tailscale.zip",
+	}
+	if v, u := appVersionForEdition(data, "windows", "amd64", false); v != "3.0.1" || u != "https://example.com/win.zip" {
+		t.Errorf("standard edition: got %q %q", v, u)
+	}
+	if v, u := appVersionForEdition(data, "windows", "amd64", true); v != "3.0.2" || u != "https://example.com/tailscale.zip" {
+		t.Errorf("tailscale edition: got %q %q", v, u)
+	}
+	fallback := appVersionData{WindowsVersion: "3.0.1", WindowsURL: "https://example.com/win.zip"}
+	if v, u := appVersionForEdition(fallback, "windows", "amd64", true); v != "3.0.1" || u != "https://example.com/win.zip" {
+		t.Errorf("tailscale fallback: got %q %q", v, u)
+	}
+	if v, u := appVersionForEdition(data, "darwin", "amd64", true); v != "" || u != "" {
+		t.Errorf("non-windows: got %q %q", v, u)
+	}
+}
+
+func TestAppVersionForMacOSX64Alias(t *testing.T) {
+	data := appVersionData{
+		MacOSVersion: "3.2.0", MacOSURL: "https://example.com/mac.dmg",
+		MacOSX64Version: "3.2.0", MacOSX64URL: "https://example.com/mac-x64.dmg",
+	}
+	if v, u := appVersionFor(data, "darwin", "amd64"); v != "3.2.0" || u != "https://example.com/mac-x64.dmg" {
+		t.Errorf("x64 alias: got %q %q", v, u)
+	}
+	if v, u := appVersionFor(data, "darwin", "arm64"); v != "3.2.0" || u != "https://example.com/mac.dmg" {
+		t.Errorf("arm64 fallback: got %q %q", v, u)
+	}
+}
+
 func TestFetchAppRelease(t *testing.T) {
 	const versionPath = "/api/v1/guest/app/getVersion"
 	hits := 0

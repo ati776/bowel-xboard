@@ -16,3 +16,7 @@ const tailnetHostname = "bowel-desktop"
 // built-in Tailscale fixes and the client status API, so an official core
 // downloaded later must not replace it.
 const builtinCustomCore = true
+
+// builtinTailscaleEdition is true for the separate built-in Tailscale
+// edition, which has its own Windows download in the panel.
+const builtinTailscaleEdition = true
