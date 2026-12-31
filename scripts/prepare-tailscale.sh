@@ -38,9 +38,5 @@ chmod -R u+w "$DEST"
 (cd "$DEST" && git apply --whitespace=nowarn "$PATCH")
 perl -pi -e 's|^module tailscale\.com$|module github.com/metacubex/tailscale|' "$DEST/go.mod"
 
-list="$(mktemp)"
-trap 'rm -f "$list"' EXIT
-find "$DEST" -type f -name '*.go' -exec grep -lZ '"tailscale\.com/' {} + >"$list" || true
-if [ -s "$list" ]; then
-  xargs -0 perl -pi -e 's|"tailscale\.com/|"github.com/metacubex/tailscale/|g' <"$list"
-fi
+find "$DEST" -type f -name '*.go' \
+  -exec perl -pi -e 's|"tailscale\.com/|"github.com/metacubex/tailscale/|g' {} +
