@@ -10,7 +10,7 @@
 # Every stage but the last runs on the build machine and cross-compiles,
 # so a multi-arch build needs no emulation.
 
-ARG GO_VERSION=1.27.3
+ARG GO_VERSION=1.27.4
 
 # ---- the core and the geo data, which change less often than the code ----
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS core

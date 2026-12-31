@@ -248,7 +248,7 @@ mihomo keeps its Tailscale outbound, TUN and controller, so the built-in Tailsca
 
 ## Develop
 
-Needs Go 1.27.3+ (`GOTOOLCHAIN=auto` fetches it). No Node or Bun.
+Needs Go 1.27.4+ (`GOTOOLCHAIN=auto` fetches it). No Node or Bun.
 
 ```bash
 ./scripts/fetch-core.sh     # mihomo + GeoSite/GeoIP data into resources/

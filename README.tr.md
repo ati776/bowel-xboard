@@ -229,7 +229,7 @@ Her komutta örnekler içeren `--help` bulunur ve okuma komutları `--json` alı
 
 ## Geliştirme
 
-Go 1.27.3+ gerektirir (`GOTOOLCHAIN=auto` otomatik indirir). Node veya Bun gerekmez.
+Go 1.27.4+ gerektirir (`GOTOOLCHAIN=auto` otomatik indirir). Node veya Bun gerekmez.
 
 ```bash
 ./scripts/fetch-core.sh     # mihomo + GeoSite/GeoIP data into resources/

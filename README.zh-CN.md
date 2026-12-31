@@ -240,7 +240,7 @@ bowel bar                         # 给状态栏每秒输出一行
 
 ## 开发
 
-需要 Go 1.27.3+（`GOTOOLCHAIN=auto` 会自动下载）。不需要 Node 或 Bun。
+需要 Go 1.27.4+（`GOTOOLCHAIN=auto` 会自动下载）。不需要 Node 或 Bun。
 
 ```bash
 ./scripts/fetch-core.sh     # 下载 mihomo 内核和 GeoSite/GeoIP 数据到 resources/
