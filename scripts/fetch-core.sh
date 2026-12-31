@@ -21,10 +21,17 @@ elif [ "$OS" = ios ]; then
   # The version the VPN extension links (mobile/bridge/tunnel).
   VERSION="${MIHOMO_VERSION:-$(awk '$1 == "github.com/metacubex/mihomo" { print $2 }' "$ROOT/mobile/bridge/go.mod")}"
 else
-  VERSION="${MIHOMO_VERSION:-v1.19.35}"
+  VERSION="${MIHOMO_VERSION:-v1.19.37-0.20261231103534-341c0ddb0d98}"
 fi
-QUIC_VERSION="${QUIC_VERSION:-v0.61.1-0.20260727080200-2548683b76f4}"
-QUIC_COMMIT="2548683b76f4"
+# The mihomo module version is a Go pseudo-version for an Alpha commit
+# (v1.19.37-0.20261231103534-341c0ddb0d98); the notices and source archive use
+# the commit it ends with. A release tag is its own git ref.
+case "$VERSION" in
+  v*-0.[0-9]*-*) REF="${VERSION##*-}" ;;
+  *) REF="$VERSION" ;;
+esac
+QUIC_VERSION="${QUIC_VERSION:-v0.61.1-0.20261226025636-bf4ee0d6f576}"
+QUIC_COMMIT="${QUIC_COMMIT:-${QUIC_VERSION##*-}}"
 DEST="$ROOT/resources/$OS-$ARCH/bin"
 
 # fetch <repo> <tag> <asset> <file>: the release download URL can answer 504
@@ -65,8 +72,8 @@ fetch_source() {
 notices() {
 NOTICES="$ROOT/resources/licenses/mihomo"
 mkdir -p "$NOTICES"
-fetch_source "https://raw.githubusercontent.com/MetaCubeX/mihomo/$VERSION/LICENSE" \
-  "repos/MetaCubeX/mihomo/contents/LICENSE?ref=$VERSION" "$NOTICES/LICENSE"
+fetch_source "https://raw.githubusercontent.com/MetaCubeX/mihomo/$REF/LICENSE" \
+  "repos/MetaCubeX/mihomo/contents/LICENSE?ref=$REF" "$NOTICES/LICENSE"
 # The notices below and the app's About section say GPL-3.0, so a future
 # version under other terms has to stop the build until they are updated.
 if ! grep -q 'GNU GENERAL PUBLIC LICENSE' "$NOTICES/LICENSE" || ! grep -q 'Version 3' "$NOTICES/LICENSE"; then
@@ -83,7 +90,7 @@ See LICENSE in this folder. It comes with ABSOLUTELY NO WARRANTY.
 $1
 
 Source code for this version:
-  https://github.com/MetaCubeX/mihomo/tree/$VERSION
+  https://github.com/MetaCubeX/mihomo/tree/$REF
 Quic-go source (pinned commit):
   https://github.com/metacubex/quic-go/tree/$QUIC_COMMIT
 A copy is attached to each bowel release:
@@ -95,8 +102,8 @@ EOF
 source_copy() {
 if [ -n "${MIHOMO_SOURCE_DIR:-}" ]; then
   mkdir -p "$MIHOMO_SOURCE_DIR"
-  fetch_source "https://github.com/MetaCubeX/mihomo/archive/refs/tags/$VERSION.tar.gz" \
-    "repos/MetaCubeX/mihomo/tarball/$VERSION" "$MIHOMO_SOURCE_DIR/mihomo-$VERSION-source.tar.gz"
+  fetch_source "https://github.com/MetaCubeX/mihomo/archive/$REF.tar.gz" \
+    "repos/MetaCubeX/mihomo/tarball/$REF" "$MIHOMO_SOURCE_DIR/mihomo-$VERSION-source.tar.gz"
   fetch_source "https://github.com/metacubex/quic-go/archive/$QUIC_COMMIT.tar.gz" \
     "repos/metacubex/quic-go/tarball/$QUIC_COMMIT" "$MIHOMO_SOURCE_DIR/quic-go-$QUIC_VERSION-$QUIC_COMMIT-source.tar.gz"
 fi
