@@ -32,6 +32,7 @@ case "$VERSION" in
 esac
 QUIC_VERSION="${QUIC_VERSION:-v0.61.1-0.20261226025636-bf4ee0d6f576}"
 QUIC_COMMIT="${QUIC_COMMIT:-${QUIC_VERSION##*-}}"
+TAILSCALE_VERSION="${TAILSCALE_VERSION:-v1.106.8}"
 DEST="$ROOT/resources/$OS-$ARCH/bin"
 
 # fetch <repo> <tag> <asset> <file>: the release download URL can answer 504
@@ -80,12 +81,22 @@ if ! grep -q 'GNU GENERAL PUBLIC LICENSE' "$NOTICES/LICENSE" || ! grep -q 'Versi
   echo "mihomo $VERSION is not under GPL-3.0; update the notices in this script" >&2
   exit 1
 fi
+fetch_source "https://raw.githubusercontent.com/tailscale/tailscale/$TAILSCALE_VERSION/LICENSE" \
+  "repos/tailscale/tailscale/contents/LICENSE?ref=$TAILSCALE_VERSION" "$NOTICES/LICENSE.tailscale"
+if ! grep -q 'BSD 3-Clause License' "$NOTICES/LICENSE.tailscale" || ! grep -q 'Neither the name of the copyright holder' "$NOTICES/LICENSE.tailscale"; then
+  echo "tailscale $TAILSCALE_VERSION is not under BSD-3-Clause; update the notices in this script" >&2
+  exit 1
+fi
 cat > "$NOTICES/SOURCE.txt" <<EOF
 mihomo $VERSION
 Copyright (C) the mihomo and Clash authors
 
-This program is free software under the GNU General Public License, version 3.
+mihomo is free software under the GNU General Public License, version 3.
 See LICENSE in this folder. It comes with ABSOLUTELY NO WARRANTY.
+
+The Tailscale module is built from tailscale $TAILSCALE_VERSION under the
+BSD 3-Clause License. See LICENSE.tailscale in this folder. Bowel's hooks
+patch is in scripts/patches/tailscale-hooks.patch in bowel's source.
 
 $1
 
@@ -93,6 +104,8 @@ Source code for this version:
   https://github.com/MetaCubeX/mihomo/tree/$REF
 Quic-go source (pinned commit):
   https://github.com/metacubex/quic-go/tree/$QUIC_COMMIT
+Tailscale source (pinned version):
+  https://github.com/tailscale/tailscale/tree/$TAILSCALE_VERSION
 A copy is attached to each bowel release:
   https://github.com/21stware/bowel/releases
 EOF
@@ -106,6 +119,8 @@ if [ -n "${MIHOMO_SOURCE_DIR:-}" ]; then
     "repos/MetaCubeX/mihomo/tarball/$REF" "$MIHOMO_SOURCE_DIR/mihomo-$VERSION-source.tar.gz"
   fetch_source "https://github.com/metacubex/quic-go/archive/$QUIC_COMMIT.tar.gz" \
     "repos/metacubex/quic-go/tarball/$QUIC_COMMIT" "$MIHOMO_SOURCE_DIR/quic-go-$QUIC_VERSION-$QUIC_COMMIT-source.tar.gz"
+  fetch_source "https://github.com/tailscale/tailscale/archive/$TAILSCALE_VERSION.tar.gz" \
+    "repos/tailscale/tailscale/tarball/$TAILSCALE_VERSION" "$MIHOMO_SOURCE_DIR/tailscale-$TAILSCALE_VERSION-source.tar.gz"
 fi
 }
 
@@ -125,6 +140,7 @@ build_patched_core() {
   cp -R "$src/." "$work/mihomo"
   cp -R "$qsrc/." "$work/quic"
   chmod -R u+w "$work"
+  "$ROOT/scripts/prepare-tailscale.sh" "$work/tailscale" "$TAILSCALE_VERSION"
   connid="$work/quic/conn_id_manager.go"
   perl -0pi -e 's/func \(h \*connIDManager\) shouldUpdateConnID\(\) bool \{.*?\n\}\n/func (h *connIDManager) shouldUpdateConnID() bool {\n\treturn false\n}\n/s' "$connid"
   if cmp -s "$qsrc/conn_id_manager.go" "$connid"; then
@@ -132,7 +148,9 @@ build_patched_core() {
     rm -rf "$work"
     exit 1
   fi
-  (cd "$work/mihomo" && go mod edit -replace="github.com/metacubex/quic-go=$work/quic")
+  (cd "$work/mihomo" && go mod edit \
+    -replace="github.com/metacubex/quic-go=$work/quic" \
+    -replace="github.com/metacubex/tailscale=$work/tailscale" && go mod tidy)
   buildtime="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   goamd64=""
   [ "$ARCH" = amd64 ] && goamd64="GOAMD64=v1"
@@ -157,7 +175,10 @@ source below with these changes, which mobile/android/build.sh makes:
     package as that resolver;
   - quic-go's conn_id_manager.go: connIDManager.shouldUpdateConnID returns
     false, keeping the initial QUIC connection ID so Hysteria2 nodes whose
-    servers stall after a connection ID change can connect.
+    servers stall after a connection ID change can connect;
+  - the built-in Tailscale module is built from tailscale $TAILSCALE_VERSION
+    with bowel's hooks patch (scripts/patches/tailscale-hooks.patch), and is
+    renamed to github.com/metacubex/tailscale so mihomo's adapter uses it.
 bowel's source code, with build.sh and these files, is attached to each
 bowel release."
   source_copy
@@ -191,8 +212,12 @@ build_patched_core
 echo "installed $DEST/$BIN"
 
 notices "bowel builds the mihomo binary from the pinned source as a separate
-program, with one change: quic-go's connIDManager.shouldUpdateConnID returns
-false, keeping the initial QUIC connection ID so Hysteria2 nodes whose servers
-stall after a connection ID change can connect."
+program, with two changes:
+  - quic-go's connIDManager.shouldUpdateConnID returns false, keeping the
+    initial QUIC connection ID so Hysteria2 nodes whose servers stall after a
+    connection ID change can connect;
+  - the built-in Tailscale module is built from tailscale $TAILSCALE_VERSION
+    with bowel's hooks patch (scripts/patches/tailscale-hooks.patch), and is
+    renamed to github.com/metacubex/tailscale so mihomo's adapter uses it."
 source_copy
 fetch_geo

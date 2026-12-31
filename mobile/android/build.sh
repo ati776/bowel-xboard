@@ -12,6 +12,7 @@ set -euo pipefail
 : "${JNI_DIR:?JNI_DIR names where the executables go, as internal/droidvpn/kotlin/src/main/jniLibs}"
 
 MIHOMO_VERSION=v1.19.37-0.20261231103534-341c0ddb0d98
+TAILSCALE_VERSION=v1.106.8
 NDK_VERSION=28.2.13676358
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -42,11 +43,13 @@ quic_src="$GOMODCACHE/github.com/metacubex/quic-go@$QUIC_VERSION"
 # go does not allow -overlay to replace files in the module cache.
 patched="$(mktemp -d)"
 patched_quic="$(mktemp -d)"
-trap 'rm -rf "$patched" "$patched_quic"' EXIT
+patched_tailscale="$(mktemp -d)"
+trap 'rm -rf "$patched" "$patched_quic" "$patched_tailscale"' EXIT
 cp -R "$src/." "$patched"
 chmod -R u+w "$patched"
 cp -R "$quic_src/." "$patched_quic"
 chmod -R u+w "$patched_quic"
+"$here/../../scripts/prepare-tailscale.sh" "$patched_tailscale" "$TAILSCALE_VERSION"
 
 # Some Hysteria2 servers stop acknowledging packets after the client switches
 # to a new QUIC connection ID. Keep the initial connection ID so authentication
@@ -82,7 +85,8 @@ cp "$here/owner/_mihomo/owner_android.go" "$patched/"
 (cd "$patched" && go mod edit \
 	-require=github.com/oboo/moho/mobile/android/owner@v0.0.0 \
 	-replace=github.com/oboo/moho/mobile/android/owner="$here/owner" \
-	-replace=github.com/metacubex/quic-go="$patched_quic")
+	-replace=github.com/metacubex/quic-go="$patched_quic" \
+	-replace=github.com/metacubex/tailscale="$patched_tailscale" && go mod tidy)
 
 # build_for abi compiler goenv... builds mihomo into <JNI_DIR>/<abi>.
 build_for() {

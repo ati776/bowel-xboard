@@ -291,6 +291,7 @@ Bowel was called Moho. The Go module is still `github.com/oboo/moho` and the bun
 ## Credits
 
 - [mihomo](https://github.com/MetaCubeX/mihomo): the proxy core, GPL-3.0. The released apps run it as a separate program and do not link it. iOS has to link it, which is why the iOS app isn't released.
+- [Tailscale](https://github.com/tailscale/tailscale): the built-in Tailscale module, BSD-3-Clause. Bowel builds it from the pinned source with its hooks patch (`scripts/patches/tailscale-hooks.patch`).
 - [MyGo](https://github.com/egoist/mygo): the native Go UI toolkit, on the desktop, Android and iOS.
 - [Raise Sans](resources/windows/fonts/): the typeface of the Windows and Linux apps, made from [Figtree](https://github.com/erikdkennedy/figtree) and [Noto Sans SC](https://github.com/notofonts/noto-cjk), SIL OFL 1.1. The macOS and mobile apps use the system's fonts.
 
@@ -304,7 +305,7 @@ Bowel is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE), whi
 
 Linux distributions, package repositories and app stores may build Bowel from source and distribute it, whether or not they are a business, under the [packaging exception](PACKAGING-EXCEPTION.md). Its users still get Bowel for noncommercial use only.
 
-The bundled mihomo core stays under GPL-3.0. The desktop apps carry its license among their resources (`Contents/Resources/licenses/mihomo/` on macOS), the Android app names it in Settings, and each release attaches the matching source. The flag images in `assets/flags/` and the fonts in `resources/fonts/` are third-party files and keep their own licenses.
+The bundled mihomo core stays under GPL-3.0. The desktop apps carry its license among their resources (`Contents/Resources/licenses/mihomo/` on macOS), the Android app names it in Settings, and each release attaches the matching source. The bundled Tailscale module stays under BSD-3-Clause; its license is beside the core's (`licenses/mihomo/LICENSE.tailscale`). The flag images in `assets/flags/` and the fonts in `resources/fonts/` are third-party files and keep their own licenses.
 
 ## Star history
 

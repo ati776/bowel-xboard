@@ -17,7 +17,8 @@ FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS core
 ARG TARGETARCH
 ARG TARGETVARIANT
 WORKDIR /src
-COPY scripts/fetch-core.sh scripts/
+COPY scripts/fetch-core.sh scripts/prepare-tailscale.sh scripts/
+COPY scripts/patches/ scripts/patches/
 # amd64's "v1" build runs on every x86-64 CPU (the default needs AVX2);
 # 32-bit ARM is v7.
 RUN case "$TARGETARCH" in \

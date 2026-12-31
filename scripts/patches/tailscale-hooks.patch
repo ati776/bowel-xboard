@@ -1,0 +1,1496 @@
+diff --git a/control/controlclient/direct.go b/control/controlclient/direct.go
+index a6ef105..3978624 100644
+--- a/control/controlclient/direct.go
++++ b/control/controlclient/direct.go
+@@ -156,6 +156,7 @@ type Options struct {
+ 	C2NHandler           http.Handler        // or nil
+ 	ControlKnobs         *controlknobs.Knobs // or nil to ignore
+ 	Bus                  *eventbus.Bus       // non-nil, for setting up publishers
++	LookupHook           dnscache.LookupHookFunc
+ 
+ 	SkipStartForTests bool // if true, don't call [Auto.Start] to avoid any background goroutines (for tests only)
+ 
+@@ -328,6 +329,7 @@ func NewDirect(opts Options) (*Direct, error) {
+ 		UseLastGood:      true,
+ 		LookupIPFallback: dnsfallback.MakeLookupFunc(opts.Logf, netMon),
+ 		Logf:             opts.Logf,
++		LookupHook:       opts.LookupHook,
+ 	}
+ 
+ 	httpc := opts.HTTPTestClient
+diff --git a/derp/derphttp/derphttp_client.go b/derp/derphttp/derphttp_client.go
+index 2a6ed23..850be07 100644
+--- a/derp/derphttp/derphttp_client.go
++++ b/derp/derphttp/derphttp_client.go
+@@ -668,8 +668,7 @@ func (c *Client) connectLocked(ctx context.Context, caller string, upgradeWebsoc
+ 	return c.client, c.connGen, nil
+ }
+ 
+-// SetURLDialer sets the dialer to use for dialing URLs.
+-// This dialer is only use for clients created with NewClient, not NewRegionClient.
++// SetURLDialer sets the dialer to use for dialing URLs and DERP regions.
+ // If unset or nil, the default dialer is used.
+ //
+ // The primary use for this is the derper mesh mode to connect to each
+@@ -786,6 +785,9 @@ func (c *Client) DialRegionTLS(ctx context.Context, reg *tailcfg.DERPRegion) (tl
+ }
+ 
+ func (c *Client) dialContext(ctx context.Context, proto, addr string) (net.Conn, error) {
++	if c.dialer != nil {
++		return c.dialer(ctx, proto, addr)
++	}
+ 	return netns.NewDialer(c.logf, c.netMon).DialContext(ctx, proto, addr)
+ }
+ 
+diff --git a/feature/portmapper/portmapper.go b/feature/portmapper/portmapper.go
+index 87735e9..0f0eb9e 100644
+--- a/feature/portmapper/portmapper.go
++++ b/feature/portmapper/portmapper.go
+@@ -8,6 +8,7 @@ package portmapper
+ import (
+ 	"tailscale.com/feature"
+ 	"tailscale.com/net/netmon"
++	"tailscale.com/net/netx"
+ 	"tailscale.com/net/portmapper"
+ 	"tailscale.com/net/portmapper/portmappertype"
+ 	"tailscale.com/types/logger"
+@@ -25,13 +26,17 @@ func newPortMapper(
+ 	logf logger.Logf,
+ 	bus *eventbus.Bus,
+ 	netMon *netmon.Monitor,
++	dialer netx.DialFunc,
++	packetListener netx.ListenPacketFunc,
+ 	disableUPnPOrNil func() bool,
+ 	onlyTCP443OrNil func() bool) portmappertype.Client {
+ 
+ 	pm := portmapper.NewClient(portmapper.Config{
+-		EventBus: bus,
+-		Logf:     logf,
+-		NetMon:   netMon,
++		EventBus:       bus,
++		Logf:           logf,
++		NetMon:         netMon,
++		Dialer:         dialer,
++		PacketListener: packetListener,
+ 		DebugKnobs: &portmapper.DebugKnobs{
+ 			DisableAll:      onlyTCP443OrNil,
+ 			DisableUPnPFunc: disableUPnPOrNil,
+diff --git a/ipn/ipnlocal/local.go b/ipn/ipnlocal/local.go
+index 2f6e1cd..acf1df6 100644
+--- a/ipn/ipnlocal/local.go
++++ b/ipn/ipnlocal/local.go
+@@ -3477,6 +3477,7 @@ func (b *LocalBackend) startLocked(opts ipn.Options) error {
+ 		Shutdown:             ccShutdown,
+ 		Bus:                  b.sys.Bus.Get(),
+ 		StartPaused:          b.shouldPauseControlClientLocked(prefs),
++		LookupHook:           b.sys.LookupHook,
+ 	})
+ 	if err != nil {
+ 		return err
+diff --git a/logpolicy/logpolicy.go b/logpolicy/logpolicy.go
+index 871f474..00d164c 100644
+--- a/logpolicy/logpolicy.go
++++ b/logpolicy/logpolicy.go
+@@ -915,6 +915,10 @@ type TransportOptions struct {
+ 	// If nil, [log.Printf] will be used instead.
+ 	Logf logger.Logf
+ 
++	// DialContext is an optional dialer to use for log uploads.
++	// If nil, MakeDialFunc is used.
++	DialContext netx.DialFunc
++
+ 	// TLSClientConfig is an optional TLS configuration to use.
+ 	// If non-nil, the configuration will be cloned.
+ 	TLSClientConfig *tls.Config
+@@ -951,7 +955,11 @@ func (opts TransportOptions) New() http.RoundTripper {
+ 	if opts.Logf == nil {
+ 		opts.Logf = log.Printf
+ 	}
+-	tr.DialContext = MakeDialFunc(opts.NetMon, opts.Logf)
++	if opts.DialContext != nil {
++		tr.DialContext = opts.DialContext
++	} else {
++		tr.DialContext = MakeDialFunc(opts.NetMon, opts.Logf)
++	}
+ 
+ 	// We're uploading logs ideally infrequently, with specific timing that will
+ 	// change over time. Try to keep the connection open, to avoid repeatedly
+diff --git a/net/dns/resolver/forwarder.go b/net/dns/resolver/forwarder.go
+index 83a87cc..237bd04 100644
+--- a/net/dns/resolver/forwarder.go
++++ b/net/dns/resolver/forwarder.go
+@@ -518,6 +518,9 @@ func (f *forwarder) setRoutes(routesBySuffix map[dnsname.FQDN][]*dnstype.Resolve
+ var stdNetPacketListener nettype.PacketListenerWithNetIP = nettype.MakePacketListenerWithNetIP(new(net.ListenConfig))
+ 
+ func (f *forwarder) packetListener(ip netip.Addr) (nettype.PacketListenerWithNetIP, error) {
++	if f.dialer.SystemPacketListener != nil {
++		return nettype.MakePacketListenerWithNetIP(netx.ListenPacketFunc(f.dialer.SystemPacketListen)), nil
++	}
+ 	if f.linkSel == nil || initListenConfig == nil {
+ 		return stdNetPacketListener, nil
+ 	}
+@@ -1082,10 +1085,7 @@ func ShouldUseRoutes(knobs *controlknobs.Knobs) bool {
+ }
+ 
+ func (f *forwarder) getDialerType() netx.DialFunc {
+-	if ShouldUseRoutes(f.controlKnobs) {
+-		return f.dialer.UserDial
+-	}
+-	return f.dialer.SystemDial
++	return f.dialer.UserDial
+ }
+ 
+ func (f *forwarder) sendTCP(ctx context.Context, fq *forwardQuery, rr resolverAndDelay) (ret []byte, err error) {
+diff --git a/net/dns/resolver/system_hooks_test.go b/net/dns/resolver/system_hooks_test.go
+new file mode 100644
+index 0000000..ebe5485
+--- /dev/null
++++ b/net/dns/resolver/system_hooks_test.go
+@@ -0,0 +1,35 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package resolver
++
++import (
++	"context"
++	"errors"
++	"net"
++	"net/netip"
++	"testing"
++
++	"tailscale.com/net/tsdial"
++)
++
++func TestPacketListenerUsesSystemHook(t *testing.T) {
++	wantErr := errors.New("packet listener called")
++	d := &tsdial.Dialer{
++		SystemPacketListener: func(_ context.Context, network, address string) (net.PacketConn, error) {
++			if network != "udp4" || address != ":0" {
++				t.Fatalf("ListenPacket(%q, %q), want udp4, :0", network, address)
++			}
++			return nil, wantErr
++		},
++	}
++	f := &forwarder{dialer: d}
++
++	ln, err := f.packetListener(netip.MustParseAddr("1.1.1.1"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	if _, err := ln.ListenPacket(context.Background(), "udp4", ":0"); !errors.Is(err, wantErr) {
++		t.Fatalf("ListenPacket error = %v, want %v", err, wantErr)
++	}
++}
+diff --git a/net/dnscache/dnscache.go b/net/dnscache/dnscache.go
+index 067c377..e318060 100644
+--- a/net/dnscache/dnscache.go
++++ b/net/dnscache/dnscache.go
+@@ -138,6 +138,9 @@ type Resolver struct {
+ 	// returns the original error.
+ 	LookupIPFallback func(ctx context.Context, host string) ([]netip.Addr, error)
+ 
++	// LookupHook, if non-nil, replaces Forward and LookupIPFallback.
++	LookupHook LookupHookFunc
++
+ 	// TTL is how long to keep entries cached
+ 	//
+ 	// If zero, a default (currently 10 minutes) is used.
+@@ -375,6 +378,8 @@ func (r *Resolver) lookupIP(ctx context.Context, host string) (ip, ip6 netip.Add
+ 	src := srcForward
+ 	if r.LookupIPForTest != nil && testenv.InTest() {
+ 		ips, err = r.LookupIPForTest(ctx, host)
++	} else if r.LookupHook != nil {
++		ips, err = r.LookupHook(lookupCtx, host)
+ 	} else {
+ 		ips, err = r.fwd().LookupNetIP(lookupCtx, "ip", host)
+ 		if err != nil || len(ips) == 0 {
+@@ -396,7 +401,7 @@ func (r *Resolver) lookupIP(ctx context.Context, host string) (ip, ip6 netip.Add
+ 			}
+ 		}
+ 	}
+-	if (err != nil || len(ips) == 0) && r.LookupIPFallback != nil {
++	if (err != nil || len(ips) == 0) && r.LookupIPFallback != nil && r.LookupHook == nil {
+ 		lookupCtx, lookupCancel := context.WithTimeout(ctx, 30*time.Second)
+ 		defer lookupCancel()
+ 		fbIPs, fbErr := r.LookupIPFallback(lookupCtx, host)
+diff --git a/net/dnscache/export.go b/net/dnscache/export.go
+new file mode 100644
+index 0000000..7a95a56
+--- /dev/null
++++ b/net/dnscache/export.go
+@@ -0,0 +1,12 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package dnscache
++
++import (
++	"context"
++	"net/netip"
++)
++
++// LookupHookFunc resolves host through an embedding application's resolver.
++type LookupHookFunc func(ctx context.Context, host string) ([]netip.Addr, error)
+diff --git a/net/dnscache/lookup_hook_test.go b/net/dnscache/lookup_hook_test.go
+new file mode 100644
+index 0000000..0e132dc
+--- /dev/null
++++ b/net/dnscache/lookup_hook_test.go
+@@ -0,0 +1,47 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package dnscache
++
++import (
++	"context"
++	"errors"
++	"net/netip"
++	"testing"
++)
++
++func TestResolverLookupHook(t *testing.T) {
++	want := []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("2001:db8::1")}
++	r := &Resolver{
++		LookupHook: func(ctx context.Context, host string) ([]netip.Addr, error) {
++			if host != "example.com" {
++				t.Fatalf("host = %q, want example.com", host)
++			}
++			return want, nil
++		},
++	}
++	_, _, got, err := r.LookupIP(context.Background(), "example.com")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
++		t.Fatalf("LookupIP = %v, want %v", got, want)
++	}
++}
++
++func TestResolverLookupHookDoesNotFallback(t *testing.T) {
++	wantErr := errors.New("lookup failed")
++	r := &Resolver{
++		LookupHook: func(context.Context, string) ([]netip.Addr, error) {
++			return nil, wantErr
++		},
++		LookupIPFallback: func(context.Context, string) ([]netip.Addr, error) {
++			t.Fatal("LookupIPFallback called with LookupHook configured")
++			return nil, nil
++		},
++	}
++	_, _, _, err := r.LookupIP(context.Background(), "example.com")
++	if !errors.Is(err, wantErr) {
++		t.Fatalf("LookupIP error = %v, want %v", err, wantErr)
++	}
++}
+diff --git a/net/netaddr/netaddr.go b/net/netaddr/netaddr.go
+index 7057a8e..2c8d7b0 100644
+--- a/net/netaddr/netaddr.go
++++ b/net/netaddr/netaddr.go
+@@ -47,3 +47,22 @@ func FromStdIPNet(std *net.IPNet) (prefix netip.Prefix, ok bool) {
+ 
+ 	return netip.PrefixFrom(ip, ones), true
+ }
++
++// FromStdNetAddr converts a standard or wrapped network address to an AddrPort.
++func FromStdNetAddr(addr net.Addr) netip.AddrPort {
++	if addr == nil {
++		return netip.AddrPort{}
++	}
++	if raw, ok := addr.(interface{ RawAddr() net.Addr }); ok {
++		if ap := FromStdNetAddr(raw.RawAddr()); ap.IsValid() {
++			return ap
++		}
++	}
++	if withAddrPort, ok := addr.(interface{ AddrPort() netip.AddrPort }); ok {
++		if ap := withAddrPort.AddrPort(); ap.IsValid() {
++			return ap
++		}
++	}
++	ap, _ := netip.ParseAddrPort(addr.String())
++	return ap
++}
+diff --git a/net/netcheck/netcheck.go b/net/netcheck/netcheck.go
+index 44cc55d..e8be767 100644
+--- a/net/netcheck/netcheck.go
++++ b/net/netcheck/netcheck.go
+@@ -33,6 +33,7 @@ import (
+ 	"tailscale.com/net/neterror"
+ 	"tailscale.com/net/netmon"
+ 	"tailscale.com/net/netns"
++	"tailscale.com/net/netx"
+ 	"tailscale.com/net/ping"
+ 	"tailscale.com/net/portmapper/portmappertype"
+ 	"tailscale.com/net/sockstats"
+@@ -232,6 +233,13 @@ type Client struct {
+ 	// If nil, log.Printf is used.
+ 	Logf logger.Logf
+ 
++	// Dialer optionally specifies how TCP probes are dialed.
++	// If nil, the default netns dialer is used.
++	Dialer netx.DialFunc
++
++	// LookupHook optionally specifies how non-Tailscale hostnames are resolved.
++	LookupHook dnscache.LookupHookFunc
++
+ 	// TimeNow, if non-nil, is used instead of time.Now.
+ 	TimeNow func() time.Time
+ 
+@@ -1060,7 +1068,12 @@ func (c *Client) GetReport(ctx context.Context, dm *tailcfg.DERPMap, opts *GetRe
+ 	// Wait for captive portal check before finishing the report.
+ 	<-captivePortalDone
+ 
+-	return c.finishAndStoreReport(rs, dm), nil
++	report := c.finishAndStoreReport(rs, dm)
++	if last != nil && !last.UDP && report.UDP {
++		c.logf("[v1] UDP connectivity recovered; making next report full")
++		c.MakeNextReportFull()
++	}
++	return report, nil
+ }
+ 
+ func (c *Client) finishAndStoreReport(rs *reportState, dm *tailcfg.DERPMap) *Report {
+@@ -1154,6 +1167,7 @@ func (c *Client) measureHTTPSLatency(ctx context.Context, reg *tailcfg.DERPRegio
+ 	var ip netip.Addr
+ 
+ 	dc := derphttp.NewNetcheckClient(c.logf, c.NetMon)
++	dc.SetURLDialer(c.Dialer)
+ 	defer dc.Close()
+ 
+ 	// DialRegionTLS may dial multiple times if a node is not available, as such
+@@ -1715,31 +1729,20 @@ func (c *Client) nodeAddrPort(ctx context.Context, n *tailcfg.DERPNode, port int
+ 		return zero, false
+ 	}
+ 
+-	// The default lookup function if we don't set UseDNSCache is to use net.DefaultResolver.
+-	lookupIPAddr := func(ctx context.Context, host string) ([]netip.Addr, error) {
+-		addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+-		if err != nil {
+-			return nil, err
+-		}
+-
+-		var naddrs []netip.Addr
+-		for _, addr := range addrs {
+-			na, ok := netip.AddrFromSlice(addr.IP)
+-			if !ok {
+-				continue
+-			}
+-			naddrs = append(naddrs, na.Unmap())
++	lookupIPAddr := c.LookupHook
++	if lookupIPAddr == nil {
++		lookupIPAddr = func(ctx context.Context, host string) ([]netip.Addr, error) {
++			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+ 		}
+-		return naddrs, nil
+ 	}
+ 
+ 	c.mu.Lock()
+ 	if c.UseDNSCache {
+ 		if c.resolver == nil {
+ 			c.resolver = &dnscache.Resolver{
+-				Forward:     net.DefaultResolver,
+ 				UseLastGood: true,
+ 				Logf:        c.logf,
++				LookupHook:  c.LookupHook,
+ 			}
+ 		}
+ 		resolver := c.resolver
+diff --git a/net/netutil/netutil.go b/net/netutil/netutil.go
+index 9b90428..c32f912 100644
+--- a/net/netutil/netutil.go
++++ b/net/netutil/netutil.go
+@@ -7,11 +7,13 @@ package netutil
+ import (
+ 	"bufio"
+ 	"crypto/tls"
++	"crypto/x509"
+ 	"io"
+ 	"net"
+ 	"net/http"
+ 	"time"
+ 
++	"tailscale.com/net/netx"
+ 	"tailscale.com/syncs"
+ )
+ 
+@@ -56,6 +58,27 @@ func newDefaultTransport() *http.Transport {
+ 	}
+ }
+ 
++// NewSystemHTTPClient returns an HTTP client that uses dialer for all new
++// connections and trusts roots in addition to the platform's default roots.
++func NewSystemHTTPClient(dialer netx.DialFunc, roots *x509.CertPool) *http.Client {
++	tr := NewDefaultTransport()
++	if dialer != nil {
++		tr.Dial = nil
++		tr.DialContext = dialer
++		tr.DialTLS = nil
++		tr.DialTLSContext = nil
++	}
++	if roots != nil {
++		if tr.TLSClientConfig == nil {
++			tr.TLSClientConfig = new(tls.Config)
++		} else {
++			tr.TLSClientConfig = tr.TLSClientConfig.Clone()
++		}
++		tr.TLSClientConfig.RootCAs = roots
++	}
++	return &http.Client{Transport: tr}
++}
++
+ // NewOneConnListener returns a net.Listener that returns c on its
+ // first Accept and EOF thereafter.
+ //
+diff --git a/net/netutil/system_http_test.go b/net/netutil/system_http_test.go
+new file mode 100644
+index 0000000..1b8f59f
+--- /dev/null
++++ b/net/netutil/system_http_test.go
+@@ -0,0 +1,39 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package netutil
++
++import (
++	"context"
++	"crypto/x509"
++	"errors"
++	"net"
++	"testing"
++
++	"github.com/metacubex/http"
++)
++
++func TestNewSystemHTTPClient(t *testing.T) {
++	wantErr := errors.New("dialer called")
++	roots := x509.NewCertPool()
++	c := NewSystemHTTPClient(func(_ context.Context, network, address string) (net.Conn, error) {
++		if network != "tcp" || address != "example.com:443" {
++			t.Fatalf("Dial(%q, %q), want tcp, example.com:443", network, address)
++		}
++		return nil, wantErr
++	}, roots)
++
++	tr, ok := c.Transport.(*http.Transport)
++	if !ok {
++		t.Fatalf("Transport has type %T, want *http.Transport", c.Transport)
++	}
++	if tr.Dial != nil || tr.DialTLS != nil || tr.DialTLSContext != nil {
++		t.Fatal("transport retains a dial function that can bypass DialContext")
++	}
++	if tr.TLSClientConfig == nil || tr.TLSClientConfig.RootCAs != roots {
++		t.Fatal("transport does not use the provided root pool")
++	}
++	if _, err := tr.DialContext(context.Background(), "tcp", "example.com:443"); !errors.Is(err, wantErr) {
++		t.Fatalf("DialContext error = %v, want %v", err, wantErr)
++	}
++}
+diff --git a/net/netx/netx.go b/net/netx/netx.go
+index fba6567..9eed950 100644
+--- a/net/netx/netx.go
++++ b/net/netx/netx.go
+@@ -17,6 +17,16 @@ import (
+ // by net/http.Transport.DialContext, etc.
+ type DialFunc func(ctx context.Context, network, address string) (net.Conn, error)
+ 
++// ListenPacketFunc is a function that listens on a network address.
++//
++// It's the type implemented by net.ListenConfig.ListenPacket.
++type ListenPacketFunc func(ctx context.Context, network, address string) (net.PacketConn, error)
++
++// ListenPacket calls f.
++func (f ListenPacketFunc) ListenPacket(ctx context.Context, network, address string) (net.PacketConn, error) {
++	return f(ctx, network, address)
++}
++
+ // Network describes a network that can listen and dial. The two common
+ // implementations are [RealNetwork], using the net package to use the real
+ // network, or [memnet.Network], using an in-memory network (typically for testing)
+diff --git a/net/portmapper/portmapper.go b/net/portmapper/portmapper.go
+index cbc10a6..e27b7d9 100644
+--- a/net/portmapper/portmapper.go
++++ b/net/portmapper/portmapper.go
+@@ -26,6 +26,7 @@ import (
+ 	"tailscale.com/net/neterror"
+ 	"tailscale.com/net/netmon"
+ 	"tailscale.com/net/netns"
++	"tailscale.com/net/netx"
+ 	"tailscale.com/net/portmapper/portmappertype"
+ 	"tailscale.com/net/sockstats"
+ 	"tailscale.com/syncs"
+@@ -118,6 +119,8 @@ type Client struct {
+ 
+ 	logf         logger.Logf
+ 	netMon       *netmon.Monitor // optional; nil means interfaces will be looked up on-demand
++	dialer       netx.DialFunc
++	packetListen netx.ListenPacketFunc
+ 	ipAndGateway func() (gw, ip netip.Addr, ok bool)
+ 	onChange     func() // or nil
+ 	debug        DebugKnobs
+@@ -245,6 +248,12 @@ type Config struct {
+ 	// NetMon is the network monitor used by the client. It must be non-nil.
+ 	NetMon *netmon.Monitor
+ 
++	// Dialer optionally specifies how UPnP HTTP connections are dialed.
++	Dialer netx.DialFunc
++
++	// PacketListener optionally specifies how port mapping UDP sockets are opened.
++	PacketListener netx.ListenPacketFunc
++
+ 	// DebugKnobs, if non-nil, configure the behaviour of the portmapper for
+ 	// debugging.  If nil, a sensible set of defaults will be used.
+ 	DebugKnobs *DebugKnobs
+@@ -264,9 +273,11 @@ func NewClient(c Config) *Client {
+ 		panic("nil EventBus")
+ 	}
+ 	ret := &Client{
+-		logf:     c.Logf,
+-		netMon:   c.NetMon,
+-		onChange: c.OnChange,
++		logf:         c.Logf,
++		netMon:       c.NetMon,
++		dialer:       c.Dialer,
++		packetListen: c.PacketListener,
++		onChange:     c.OnChange,
+ 	}
+ 	if buildfeatures.HasPortMapper {
+ 		// TODO(bradfitz): move this to method on netMon
+@@ -365,6 +376,13 @@ func (c *Client) upnpPort() uint16 {
+ 
+ func (c *Client) listenPacket(ctx context.Context, network, addr string) (nettype.PacketConn, error) {
+ 	ctx = sockstats.WithSockStats(ctx, sockstats.LabelPortmapperClient, c.logf)
++	if c.packetListen != nil {
++		pc, err := c.packetListen(ctx, network, addr)
++		if err != nil {
++			return nil, err
++		}
++		return nettype.MakePacketConn(pc), nil
++	}
+ 
+ 	// When running under testing conditions, we bind the IGD server
+ 	// to localhost, and may be running in an environment where our
+diff --git a/net/portmapper/portmappertype/portmappertype.go b/net/portmapper/portmappertype/portmappertype.go
+index 3b756e0..94700a4 100644
+--- a/net/portmapper/portmappertype/portmappertype.go
++++ b/net/portmapper/portmappertype/portmappertype.go
+@@ -13,6 +13,7 @@ import (
+ 
+ 	"tailscale.com/feature"
+ 	"tailscale.com/net/netmon"
++	"tailscale.com/net/netx"
+ 	"tailscale.com/types/logger"
+ 	"tailscale.com/util/eventbus"
+ )
+@@ -22,6 +23,8 @@ import (
+ var HookNewPortMapper feature.Hook[func(logf logger.Logf,
+ 	bus *eventbus.Bus,
+ 	netMon *netmon.Monitor,
++	dialer netx.DialFunc,
++	packetListener netx.ListenPacketFunc,
+ 	disableUPnPOrNil,
+ 	onlyTCP443OrNil func() bool) Client]
+ 
+diff --git a/net/portmapper/system_hooks_test.go b/net/portmapper/system_hooks_test.go
+new file mode 100644
+index 0000000..37839f9
+--- /dev/null
++++ b/net/portmapper/system_hooks_test.go
+@@ -0,0 +1,58 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package portmapper
++
++import (
++	"context"
++	"errors"
++	"net"
++	"testing"
++
++	"net/http"
++	"tailscale.com/net/netmon"
++	"github.com/huin/goupnp/soap"
++	"tailscale.com/util/eventbus"
++)
++
++func TestClientUsesSystemHooks(t *testing.T) {
++	wantDialErr := errors.New("dialer called")
++	wantListenErr := errors.New("packet listener called")
++	c := NewClient(Config{
++		EventBus: eventbus.New(),
++		NetMon:   netmon.NewStatic(),
++		Dialer: func(_ context.Context, network, address string) (net.Conn, error) {
++			if network != "tcp" || address != "192.0.2.1:80" {
++				t.Fatalf("Dial(%q, %q), want tcp, 192.0.2.1:80", network, address)
++			}
++			return nil, wantDialErr
++		},
++		PacketListener: func(_ context.Context, network, address string) (net.PacketConn, error) {
++			if network != "udp4" || address != ":0" {
++				t.Fatalf("ListenPacket(%q, %q), want udp4, :0", network, address)
++			}
++			return nil, wantListenErr
++		},
++	})
++	t.Cleanup(func() { c.Close() })
++
++	if _, err := c.listenPacket(context.Background(), "udp4", ":0"); !errors.Is(err, wantListenErr) {
++		t.Fatalf("listenPacket error = %v, want %v", err, wantListenErr)
++	}
++
++	httpClient := c.upnpHTTPClientLocked()
++	tr, ok := httpClient.Transport.(*http.Transport)
++	if !ok {
++		t.Fatalf("HTTP transport has type %T, want *http.Transport", httpClient.Transport)
++	}
++	if _, err := tr.DialContext(context.Background(), "tcp", "192.0.2.1:80"); !errors.Is(err, wantDialErr) {
++		t.Fatalf("DialContext error = %v, want %v", err, wantDialErr)
++	}
++
++	soapClient := new(soap.SOAPClient)
++	ctx := upnpHTTPClientKey.WithValue(context.Background(), httpClient)
++	setUPnPHTTPClient(ctx, soapClient)
++	if soapClient.HTTPClient.Transport != httpClient.Transport {
++		t.Fatal("SOAP client does not use the configured HTTP transport")
++	}
++}
+diff --git a/net/portmapper/upnp.go b/net/portmapper/upnp.go
+index 7203dea..711d155 100644
+--- a/net/portmapper/upnp.go
++++ b/net/portmapper/upnp.go
+@@ -316,12 +316,15 @@ func selectBestService(ctx context.Context, logf logger.Logf, root *goupnp.RootD
+ 
+ 	var clients []upnpClient
+ 	for _, v := range wanIP2 {
++		setUPnPHTTPClient(ctx, v.SOAPClient)
+ 		clients = append(clients, v)
+ 	}
+ 	for _, v := range wanIP1 {
++		setUPnPHTTPClient(ctx, v.SOAPClient)
+ 		clients = append(clients, v)
+ 	}
+ 	for _, v := range wanPPP {
++		setUPnPHTTPClient(ctx, v.SOAPClient)
+ 		clients = append(clients, v)
+ 	}
+ 
+@@ -432,6 +435,12 @@ func selectBestService(ctx context.Context, logf logger.Logf, root *goupnp.RootD
+ 	return clients[0], netip.Addr{}, nil
+ }
+ 
++func setUPnPHTTPClient(ctx context.Context, client *soap.SOAPClient) {
++	if httpClient := upnpHTTPClientKey.Value(ctx); httpClient != nil {
++		client.HTTPClient = *httpClient
++	}
++}
++
+ // serviceIsConnected returns whether a given UPnP service is connected, based
+ // on the NewConnectionStatus field returned from GetStatusInfo.
+ func serviceIsConnected(ctx context.Context, logf logger.Logf, svc upnpClient) bool {
+@@ -444,9 +453,13 @@ func serviceIsConnected(ctx context.Context, logf logger.Logf, svc upnpClient) b
+ 
+ func (c *Client) upnpHTTPClientLocked() *http.Client {
+ 	if c.uPnPHTTPClient == nil {
++		dial := c.dialer
++		if dial == nil {
++			dial = netns.NewDialer(c.logf, c.netMon).DialContext
++		}
+ 		c.uPnPHTTPClient = &http.Client{
+ 			Transport: &http.Transport{
+-				DialContext:     netns.NewDialer(c.logf, c.netMon).DialContext,
++				DialContext:     dial,
+ 				IdleConnTimeout: 2 * time.Second, // LAN is cheap
+ 			},
+ 		}
+diff --git a/net/tsdial/system_hooks_test.go b/net/tsdial/system_hooks_test.go
+new file mode 100644
+index 0000000..3a3e190
+--- /dev/null
++++ b/net/tsdial/system_hooks_test.go
+@@ -0,0 +1,41 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package tsdial
++
++import (
++	"context"
++	"net"
++	"testing"
++)
++
++func TestSystemNetworkHooks(t *testing.T) {
++	d := new(Dialer)
++	d.SystemDialer = func(ctx context.Context, network, address string) (net.Conn, error) {
++		if network != "tcp" || address != "example.com:443" {
++			t.Fatalf("dial = %s %s, want tcp example.com:443", network, address)
++		}
++		client, server := net.Pipe()
++		t.Cleanup(func() { server.Close() })
++		return client, nil
++	}
++	d.SystemPacketListener = func(ctx context.Context, network, address string) (net.PacketConn, error) {
++		if network != "udp4" || address != "127.0.0.1:0" {
++			t.Fatalf("listen = %s %s, want udp4 127.0.0.1:0", network, address)
++		}
++		var lc net.ListenConfig
++		return lc.ListenPacket(ctx, network, address)
++	}
++
++	conn, err := d.SystemDial(context.Background(), "tcp", "example.com:443")
++	if err != nil {
++		t.Fatal(err)
++	}
++	conn.Close()
++
++	pc, err := d.SystemPacketListen(context.Background(), "udp4", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	pc.Close()
++}
+diff --git a/net/tsdial/tsdial.go b/net/tsdial/tsdial.go
+index 76a9fb2..78836d7 100644
+--- a/net/tsdial/tsdial.go
++++ b/net/tsdial/tsdial.go
+@@ -78,6 +78,16 @@ type Dialer struct {
+ 	// If nil, it's not used.
+ 	NetstackDialUDP func(context.Context, netip.AddrPort) (net.Conn, error)
+ 
++	// LookupHook optionally specifies how non-Tailscale hostnames are resolved.
++	LookupHook dnscache.LookupHookFunc
++
++	// SystemDialer optionally specifies how non-Tailscale connections are dialed.
++	SystemDialer netx.DialFunc
++
++	// SystemPacketListener optionally specifies how non-Tailscale packet sockets
++	// are opened.
++	SystemPacketListener netx.ListenPacketFunc
++
+ 	peerClientOnce sync.Once
+ 	peerClient     *http.Client
+ 
+@@ -469,6 +479,24 @@ func (d *Dialer) userDialResolveAll(ctx context.Context, network, addr string) (
+ 		if err != nil {
+ 			return nil, err
+ 		}
++	} else if d.LookupHook != nil {
++		ips, lookupErr := d.LookupHook(ctx, host)
++		if lookupErr != nil {
++			return nil, lookupErr
++		}
++		for _, ip := range ips {
++			ip = ip.Unmap()
++			if strings.HasSuffix(network, "4") && !ip.Is4() {
++				continue
++			}
++			if strings.HasSuffix(network, "6") && !ip.Is6() {
++				continue
++			}
++			out = append(out, netip.AddrPortFrom(ip, port))
++		}
++		if len(out) == 0 {
++			return nil, fmt.Errorf("DNS lookup returned no results for %q", host)
++		}
+ 	} else {
+ 		// TODO(bradfitz): wire up net/dnscache too.
+ 
+@@ -575,7 +603,7 @@ func (d *Dialer) SetSystemDialerForTest(fn netx.DialFunc) {
+ // Control and (in the future, as of 2022-04-27) DERPs..
+ func (d *Dialer) SystemDial(ctx context.Context, network, addr string) (net.Conn, error) {
+ 	d.mu.Lock()
+-	if d.netMon == nil && d.sysDial == nil {
++	if d.netMon == nil && d.sysDial == nil && d.SystemDialer == nil {
+ 		d.mu.Unlock()
+ 		if testenv.InTest() {
+ 			panic("SystemDial requires a netmon.Monitor; call SetNetMon first")
+@@ -590,7 +618,9 @@ func (d *Dialer) SystemDial(ctx context.Context, network, addr string) (net.Conn
+ 
+ 	var c net.Conn
+ 	var err error
+-	if d.sysDial != nil {
++	if d.SystemDialer != nil {
++		c, err = d.SystemDialer(ctx, network, addr)
++	} else if d.sysDial != nil {
+ 		c, err = d.sysDial(ctx, network, addr)
+ 	} else {
+ 		d.netnsDialerOnce.Do(func() {
+@@ -614,6 +644,29 @@ func (d *Dialer) SystemDial(ctx context.Context, network, addr string) (net.Conn
+ 	}, nil
+ }
+ 
++// SystemPacketListen opens a non-Tailscale packet socket using the configured
++// listener, or the default network namespace listener when none is configured.
++func (d *Dialer) SystemPacketListen(ctx context.Context, network, address string) (net.PacketConn, error) {
++	d.mu.Lock()
++	if d.netMon == nil && d.SystemPacketListener == nil {
++		d.mu.Unlock()
++		if testenv.InTest() {
++			panic("SystemPacketListen requires a netmon.Monitor; call SetNetMon first")
++		}
++		return nil, errors.New("SystemPacketListen requires a netmon.Monitor; call SetNetMon first")
++	}
++	closed := d.closed
++	d.mu.Unlock()
++	if closed {
++		return nil, net.ErrClosed
++	}
++
++	if d.SystemPacketListener != nil {
++		return d.SystemPacketListener(ctx, network, address)
++	}
++	return netns.Listener(d.logf, d.netMon).ListenPacket(ctx, network, address)
++}
++
+ // UserDial connects to the provided network address as if a user were
+ // initiating the dial. (e.g. from a SOCKS or HTTP outbound proxy)
+ //
+@@ -669,9 +722,7 @@ func (d *Dialer) dialOneUser(ctx context.Context, network string, ipp netip.Addr
+ 	if version.IsMacGUIVariant() && tsaddr.IsTailscaleIP(ipp.Addr()) {
+ 		return d.getPeerDialer().DialContext(ctx, network, ipp.String())
+ 	}
+-	// TODO(bradfitz): netns, etc
+-	var stdDialer net.Dialer
+-	return stdDialer.DialContext(ctx, network, ipp.String())
++	return d.SystemDial(ctx, network, ipp.String())
+ }
+ 
+ // userDialFallbackDelay is the happy-eyeballs gap between starting
+diff --git a/tsd/tsd.go b/tsd/tsd.go
+index 98b6a6b..e2db498 100644
+--- a/tsd/tsd.go
++++ b/tsd/tsd.go
+@@ -29,6 +29,7 @@ import (
+ 	"tailscale.com/ipn"
+ 	"tailscale.com/ipn/conffile"
+ 	"tailscale.com/net/dns"
++	"tailscale.com/net/dnscache"
+ 	"tailscale.com/net/netmon"
+ 	"tailscale.com/net/tsdial"
+ 	"tailscale.com/net/tstun"
+@@ -75,6 +76,10 @@ type System struct {
+ 	// It is plumbed through to tlsdial.Config via tls.Config.RootCAs.
+ 	ExtraRootCAs *x509.CertPool
+ 
++	// LookupHook, if non-nil, resolves non-Tailscale hostnames through the
++	// embedding application's resolver.
++	LookupHook dnscache.LookupHookFunc
++
+ 	// InitialConfig is initial server config, if any.
+ 	// It is nil if the node is not in declarative mode.
+ 	// This value is never updated after startup.
+diff --git a/tsnet/dns.go b/tsnet/dns.go
+index 4610e80..d4ce0cb 100644
+--- a/tsnet/dns.go
++++ b/tsnet/dns.go
+@@ -49,6 +49,7 @@ func (s *Server) dnsResolver() *dnsResolver {
+ 			searchList []dnsname.FQDN
+ 		)
+ 		return &dnsResolver{
++			lookupHook: s.LookupHook,
+ 			queryDNS: func(ctx context.Context, name dnsname.FQDN, qtype dnsmessage.Type) ([]byte, bool, error) {
+ 				bs, _, err := s.lb.QueryDNS(ctx, name.WithoutTrailingDot(), qtype)
+ 				return bs, s.hasConfiguredDNSRoute(name), err
+diff --git a/tsnet/dns_lookup.go b/tsnet/dns_lookup.go
+index fbedfe4..4f1ac28 100644
+--- a/tsnet/dns_lookup.go
++++ b/tsnet/dns_lookup.go
+@@ -29,6 +29,9 @@ type dnsResolver struct {
+ 
+ 	// searchDomains returns the current tailnet search domains in order.
+ 	searchDomains func() []dnsname.FQDN
++
++	// lookupHook optionally resolves hostnames via the embedding application.
++	lookupHook func(ctx context.Context, host string) ([]netip.Addr, error)
+ }
+ 
+ // lookupIP resolves host according to [Server.LookupIP].
+@@ -228,20 +231,38 @@ func (c *dnsResolver) lookupCandidate(ctx context.Context, network string, name
+ 	}
+ }
+ 
+-// hostLookup resolves name using net.DefaultResolver.
++// hostLookup resolves name using the embedding lookup hook or net.DefaultResolver.
+ func (c *dnsResolver) hostLookup(ctx context.Context, network string, name string) candidateResult {
+-	stdIPs, err := net.DefaultResolver.LookupIP(ctx, network, name)
+-	if err != nil {
+-		var dnsErr *net.DNSError
+-		if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+-			return candidateResult{notFound: true, err: err}
+-		}
+-		return candidateResult{err: err}
+-	}
+ 	var ips []netip.Addr
+-	for _, ip := range stdIPs {
+-		if a, ok := netip.AddrFromSlice(ip); ok {
+-			ips = append(ips, a.Unmap())
++	if c.lookupHook != nil {
++		got, err := c.lookupHook(ctx, name)
++		if err != nil {
++			var dnsErr *net.DNSError
++			if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
++				return candidateResult{notFound: true, err: err}
++			}
++			return candidateResult{err: err}
++		}
++		for _, ip := range got {
++			ip = ip.Unmap()
++			if (network == "ip4" && !ip.Is4()) || (network == "ip6" && !ip.Is6()) {
++				continue
++			}
++			ips = append(ips, ip)
++		}
++	} else {
++		stdIPs, err := net.DefaultResolver.LookupIP(ctx, network, name)
++		if err != nil {
++			var dnsErr *net.DNSError
++			if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
++				return candidateResult{notFound: true, err: err}
++			}
++			return candidateResult{err: err}
++		}
++		for _, ip := range stdIPs {
++			if a, ok := netip.AddrFromSlice(ip); ok {
++				ips = append(ips, a.Unmap())
++			}
+ 		}
+ 	}
+ 	if len(ips) == 0 {
+diff --git a/tsnet/fallback_udp_test.go b/tsnet/fallback_udp_test.go
+new file mode 100644
+index 0000000..6fcb6a5
+--- /dev/null
++++ b/tsnet/fallback_udp_test.go
+@@ -0,0 +1,45 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package tsnet
++
++import (
++	"net/netip"
++	"testing"
++
++	"tailscale.com/types/nettype"
++)
++
++func TestFallbackUDPHandler(t *testing.T) {
++	var s Server
++	src := netip.MustParseAddrPort("100.64.0.1:1234")
++	dst := netip.MustParseAddrPort("100.64.0.2:5678")
++
++	callbackCalls := 0
++	handlerCalls := 0
++	unregister := s.RegisterFallbackUDPHandler(func(gotSrc, gotDst netip.AddrPort) (func(nettype.ConnPacketConn), bool) {
++		callbackCalls++
++		if gotSrc != src || gotDst != dst {
++			t.Fatalf("callback flow = (%v, %v), want (%v, %v)", gotSrc, gotDst, src, dst)
++		}
++		return func(nettype.ConnPacketConn) { handlerCalls++ }, true
++	})
++
++	handler, intercept := s.getFallbackUDPHandlerForFlow(src, dst)
++	if !intercept || handler == nil {
++		t.Fatalf("getUDPHandlerForFlow returned handler=%v, intercept=%v", handler != nil, intercept)
++	}
++	handler(nil)
++	if callbackCalls != 1 || handlerCalls != 1 {
++		t.Fatalf("calls after handling = callback %d, handler %d; want 1, 1", callbackCalls, handlerCalls)
++	}
++
++	unregister()
++	handler, intercept = s.getFallbackUDPHandlerForFlow(src, dst)
++	if !intercept || handler != nil {
++		t.Fatalf("after unregister: handler=%v, intercept=%v; want nil, true", handler != nil, intercept)
++	}
++	if callbackCalls != 1 {
++		t.Fatalf("callback called after unregister; got %d calls", callbackCalls)
++	}
++}
+diff --git a/tsnet/tsnet.go b/tsnet/tsnet.go
+index f0ed92f..40d3be8 100644
+--- a/tsnet/tsnet.go
++++ b/tsnet/tsnet.go
+@@ -164,6 +164,7 @@ import (
+ 	"context"
+ 	crand "crypto/rand"
+ 	"crypto/tls"
++	"crypto/x509"
+ 	"encoding/hex"
+ 	"errors"
+ 	"fmt"
+@@ -206,6 +207,7 @@ import (
+ 	"tailscale.com/logpolicy"
+ 	"tailscale.com/logtail"
+ 	"tailscale.com/logtail/filch"
++	"tailscale.com/net/dnscache"
+ 	"tailscale.com/net/memnet"
+ 	"tailscale.com/net/netmon"
+ 	"tailscale.com/net/netx"
+@@ -346,6 +348,22 @@ type Server struct {
+ 	// field at zero unless you know what you are doing.
+ 	Port uint16
+ 
++	// SystemDialer optionally specifies how tsnet dials non-Tailscale
++	// infrastructure such as control, DERP, and logtail.
++	SystemDialer netx.DialFunc
++
++	// SystemPacketListener optionally specifies how tsnet opens UDP sockets
++	// for non-Tailscale infrastructure such as STUN and peer paths.
++	SystemPacketListener netx.ListenPacketFunc
++
++	// ExtraRootCAs optionally specifies additional trusted root CAs for
++	// Tailscale control and DERP connections.
++	ExtraRootCAs *x509.CertPool
++
++	// LookupHook optionally specifies how tsnet resolves non-Tailscale
++	// infrastructure hostnames such as control and DERP.
++	LookupHook dnscache.LookupHookFunc
++
+ 	// AdvertiseTags specifies tags that should be applied to this node, for
+ 	// purposes of ACL enforcement. These can be referenced from the ACL policy
+ 	// document. Note that advertising a tag on the client doesn't guarantee
+@@ -383,6 +401,7 @@ type Server struct {
+ 	listeners           map[listenKey]*listener
+ 	nextEphemeralPort   uint16 // next port to try in ephemeral range; 0 means use ephemeralPortFirst
+ 	fallbackTCPHandlers set.HandleSet[FallbackTCPHandler]
++	fallbackUDPHandlers set.HandleSet[FallbackUDPHandler]
+ 	dialer              *tsdial.Dialer
+ 	advertisedServices  map[tailcfg.ServiceName]int
+ 	closeOnce           sync.Once
+@@ -401,6 +420,15 @@ type Server struct {
+ // over the TCP conn.
+ type FallbackTCPHandler func(src, dst netip.AddrPort) (handler func(net.Conn), intercept bool)
+ 
++// FallbackUDPHandler describes a callback that conditionally handles an
++// incoming UDP flow for the provided source and destination. These callbacks
++// are used only when no listener handles the flow.
++//
++// If intercept is false, the next fallback handler is tried. When intercept is
++// true, a nil handler rejects the flow; otherwise the handler takes over the
++// UDP connection.
++type FallbackUDPHandler func(src, dst netip.AddrPort) (handler func(nettype.ConnPacketConn), intercept bool)
++
+ // Dial connects to the address on the tailnet.
+ // It will start the server if it has not been started yet.
+ func (s *Server) Dial(ctx context.Context, network, address string) (net.Conn, error) {
+@@ -907,6 +935,8 @@ func (s *Server) start() (reterr error) {
+ 
+ 	sys := tsd.NewSystem()
+ 	s.sys = sys
++	sys.ExtraRootCAs = s.ExtraRootCAs
++	sys.LookupHook = s.LookupHook
+ 	if err := s.startLogger(&closePool, sys.HealthTracker.Get(), tsLogf); err != nil {
+ 		return err
+ 	}
+@@ -920,6 +950,9 @@ func (s *Server) start() (reterr error) {
+ 	s.dialer = &tsdial.Dialer{Logf: tsLogf} // mutated below (before used)
+ 	s.dialer.SetBus(sys.Bus.Get())
+ 	s.dialer.SetSystemDialer(s.SystemDial)
++	s.dialer.SystemDialer = s.SystemDialer
++	s.dialer.SystemPacketListener = s.SystemPacketListener
++	s.dialer.LookupHook = s.LookupHook
+ 	// LookupIP handles names not resolved by the MagicDNS hook.
+ 	if buildfeatures.HasDNS {
+ 		s.dialer.SetUserDialResolver(s.userDialResolve)
+@@ -930,6 +963,7 @@ func (s *Server) start() (reterr error) {
+ 		ListenPort:    s.Port,
+ 		NetMon:        s.netMon,
+ 		Dialer:        s.dialer,
++		LookupHook:    s.LookupHook,
+ 		SetSubsystem:  sys.Set,
+ 		ControlKnobs:  sys.ControlKnobs(),
+ 		HealthTracker: sys.HealthTracker.Get(),
+@@ -1165,7 +1199,13 @@ func (s *Server) startLogger(closePool *closeOnErrorPool, health *health.Tracker
+ 		Buffer:       s.logbuffer,
+ 		CompressLogs: true,
+ 		Bus:          s.sys.Bus.Get(),
+-		HTTPC:        &http.Client{Transport: logpolicy.NewLogtailTransport(logtail.DefaultHost, s.netMon, health, tsLogf)},
++		HTTPC: &http.Client{Transport: logpolicy.TransportOptions{
++			Host:        logtail.DefaultHost,
++			NetMon:      s.netMon,
++			Health:      health,
++			Logf:        tsLogf,
++			DialContext: s.SystemDialer,
++		}.New()},
+ 		MetricsDelta: clientmetric.EncodeLogTailMetricsDelta,
+ 	}
+ 	s.logtail = logtail.NewLogger(c, tsLogf)
+@@ -1341,11 +1381,23 @@ func (s *Server) getTCPHandlerForFlow(src, dst netip.AddrPort) (handler func(net
+ func (s *Server) getUDPHandlerForFlow(src, dst netip.AddrPort) (handler func(nettype.ConnPacketConn), intercept bool) {
+ 	ln, ok := s.listenerForDstAddr("udp", dst, false)
+ 	if !ok {
+-		return nil, true // don't handle, don't forward to localhost
++		return s.getFallbackUDPHandlerForFlow(src, dst)
+ 	}
+ 	return func(c nettype.ConnPacketConn) { ln.handle(c) }, true
+ }
+ 
++func (s *Server) getFallbackUDPHandlerForFlow(src, dst netip.AddrPort) (handler func(nettype.ConnPacketConn), intercept bool) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	for _, fallback := range s.fallbackUDPHandlers {
++		connHandler, intercept := fallback(src, dst)
++		if intercept {
++			return connHandler, true
++		}
++	}
++	return nil, true // don't handle, don't forward to localhost
++}
++
+ // Listen announces only on the Tailscale network.
+ // It will start the server if it has not been started yet.
+ //
+@@ -1534,6 +1586,22 @@ func (s *Server) RegisterFallbackTCPHandler(cb FallbackTCPHandler) func() {
+ 	}
+ }
+ 
++// RegisterFallbackUDPHandler registers a callback for UDP flows to this tsnet
++// node that are not handled by a listener. Multiple callbacks are called in an
++// undefined order until one intercepts the flow.
++//
++// The returned function deregisters the callback.
++func (s *Server) RegisterFallbackUDPHandler(cb FallbackUDPHandler) func() {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	hnd := s.fallbackUDPHandlers.Add(cb)
++	return func() {
++		s.mu.Lock()
++		defer s.mu.Unlock()
++		delete(s.fallbackUDPHandlers, hnd)
++	}
++}
++
+ // FunnelOption is an option passed to ListenFunnel to configure the listener.
+ type FunnelOption interface {
+ 	funnelOption()
+@@ -2365,6 +2433,17 @@ func (s *Server) Sys() *tsd.System {
+ 	return s.sys
+ }
+ 
++// Netstack returns the userspace network stack of this node.
++func (s *Server) Netstack(ctx context.Context) (*netstack.Impl, error) {
++	if err := s.Start(); err != nil {
++		return nil, err
++	}
++	if err := s.awaitRunning(ctx); err != nil {
++		return nil, err
++	}
++	return s.netstack, nil
++}
++
+ type listenKey struct {
+ 	network string
+ 	host    netip.Addr // or zero value for unspecified
+diff --git a/types/nettype/nettype.go b/types/nettype/nettype.go
+index ebe969f..c5f2d26 100644
+--- a/types/nettype/nettype.go
++++ b/types/nettype/nettype.go
+@@ -10,6 +10,8 @@ import (
+ 	"net"
+ 	"net/netip"
+ 	"time"
++
++	"tailscale.com/net/netaddr"
+ )
+ 
+ // PacketListener defines the ListenPacket method as implemented
+@@ -42,6 +44,27 @@ type PacketConn interface {
+ 	SetWriteDeadline(time.Time) error
+ }
+ 
++// MakePacketConn adapts pc to the netip-aware PacketConn interface.
++func MakePacketConn(pc net.PacketConn) PacketConn {
++	if pc, ok := pc.(PacketConn); ok {
++		return pc
++	}
++	return packetConnAdapter{pc}
++}
++
++type packetConnAdapter struct {
++	net.PacketConn
++}
++
++func (pc packetConnAdapter) WriteToUDPAddrPort(p []byte, addr netip.AddrPort) (int, error) {
++	return pc.PacketConn.WriteTo(p, net.UDPAddrFromAddrPort(addr))
++}
++
++func (pc packetConnAdapter) ReadFromUDPAddrPort(p []byte) (int, netip.AddrPort, error) {
++	n, addr, err := pc.PacketConn.ReadFrom(p)
++	return n, netaddr.FromStdNetAddr(addr), err
++}
++
+ func MakePacketListenerWithNetIP(ln PacketListener) PacketListenerWithNetIP {
+ 	return packetListenerAdapter{ln}
+ }
+@@ -55,7 +78,7 @@ func (a packetListenerAdapter) ListenPacket(ctx context.Context, network, addres
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	return pc.(PacketConn), nil
++	return MakePacketConn(pc), nil
+ }
+ 
+ // ConnPacketConn is the interface that's a superset of net.Conn and net.PacketConn.
+diff --git a/types/nettype/nettype_test.go b/types/nettype/nettype_test.go
+new file mode 100644
+index 0000000..f62afdf
+--- /dev/null
++++ b/types/nettype/nettype_test.go
+@@ -0,0 +1,61 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package nettype
++
++import (
++	"net"
++	"net/netip"
++	"testing"
++	"time"
++)
++
++type testPacketConn struct {
++	readAddr  net.Addr
++	wroteAddr net.Addr
++}
++
++func (c *testPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
++	copy(p, "packet")
++	return len("packet"), c.readAddr, nil
++}
++
++func (c *testPacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
++	c.wroteAddr = addr
++	return len(p), nil
++}
++
++func (*testPacketConn) Close() error                     { return nil }
++func (*testPacketConn) LocalAddr() net.Addr              { return &net.UDPAddr{} }
++func (*testPacketConn) SetDeadline(time.Time) error      { return nil }
++func (*testPacketConn) SetReadDeadline(time.Time) error  { return nil }
++func (*testPacketConn) SetWriteDeadline(time.Time) error { return nil }
++
++type wrappedAddr struct{ net.Addr }
++
++func (a wrappedAddr) Network() string   { return "wrapped" }
++func (a wrappedAddr) String() string    { return "opaque" }
++func (a wrappedAddr) RawAddr() net.Addr { return a.Addr }
++
++func TestMakePacketConn(t *testing.T) {
++	want := netip.MustParseAddrPort("192.0.2.1:1234")
++	base := &testPacketConn{readAddr: wrappedAddr{&net.UDPAddr{IP: want.Addr().AsSlice(), Port: int(want.Port())}}}
++	pc := MakePacketConn(base)
++
++	buf := make([]byte, 16)
++	_, got, err := pc.ReadFromUDPAddrPort(buf)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if got != want {
++		t.Fatalf("ReadFromUDPAddrPort address = %v, want %v", got, want)
++	}
++
++	if _, err := pc.WriteToUDPAddrPort([]byte("packet"), want); err != nil {
++		t.Fatal(err)
++	}
++	addr, ok := base.wroteAddr.(*net.UDPAddr)
++	if !ok || addr.AddrPort() != want {
++		t.Fatalf("WriteTo address = %v, want %v", base.wroteAddr, want)
++	}
++}
+diff --git a/wgengine/magicsock/derp.go b/wgengine/magicsock/derp.go
+index b360202..3c32100 100644
+--- a/wgengine/magicsock/derp.go
++++ b/wgengine/magicsock/derp.go
+@@ -415,6 +415,7 @@ func (c *Conn) derpWriteChanForRegion(regionID tailcfg.DERPRegionID, peer key.No
+ 	})
+ 	dc.HealthTracker = c.health
+ 	dc.AppName = c.derpAppName
++	dc.SetURLDialer(c.systemDialer)
+ 	if c.extraRootCAs != nil {
+ 		dc.TLSConfig = &tls.Config{RootCAs: c.extraRootCAs}
+ 	}
+diff --git a/wgengine/magicsock/magicsock.go b/wgengine/magicsock/magicsock.go
+index 6cfe8e1..a3c031c 100644
+--- a/wgengine/magicsock/magicsock.go
++++ b/wgengine/magicsock/magicsock.go
+@@ -37,10 +37,13 @@ import (
+ 	"tailscale.com/hostinfo"
+ 	"tailscale.com/ipn/ipnstate"
+ 	"tailscale.com/net/batching"
++	"tailscale.com/net/netaddr"
+ 	"tailscale.com/net/netcheck"
+ 	"tailscale.com/net/neterror"
+ 	"tailscale.com/net/netmon"
+ 	"tailscale.com/net/netns"
++"tailscale.com/net/dnscache"
++"tailscale.com/net/netx"
+ 	"tailscale.com/net/packet"
+ 	"tailscale.com/net/ping"
+ 	"tailscale.com/net/portmapper/portmappertype"
+@@ -166,8 +169,10 @@ type Conn struct {
+ 	derpActiveFunc         func()
+ 	idleFunc               func() time.Duration // nil means unknown
+ 	testOnlyPacketListener nettype.PacketListener
++	packetListener         netx.ListenPacketFunc
+ 	onDERPRecv             func(tailcfg.DERPRegionID, key.NodePublic, []byte) bool // or nil, see Options.OnDERPRecv
+ 	netMon                 *netmon.Monitor                                         // must be non-nil
++	systemDialer           netx.DialFunc                                          // or nil
+ 	health                 *health.Tracker                                         // or nil
+ 	extraRootCAs           *x509.CertPool                                          // additional trusted root CAs; or nil
+ 	controlKnobs           *controlknobs.Knobs                                     // or nil
+@@ -493,6 +498,14 @@ type Options struct {
+ 	// Only used by tests.
+ 	TestOnlyPacketListener nettype.PacketListener
+ 
++	// SystemDialer optionally specifies how TCP probes and DERP connections
++	// dial non-Tailscale infrastructure.
++	SystemDialer netx.DialFunc
++
++	// PacketListener optionally specifies how UDP sockets are opened for
++	// non-Tailscale infrastructure.
++	PacketListener netx.ListenPacketFunc
++
+ 	// NetMon is the network monitor to use.
+ 	// It must be non-nil.
+ 	NetMon *netmon.Monitor
+@@ -505,6 +518,9 @@ type Options struct {
+ 	// for TLS connections to DERP servers.
+ 	ExtraRootCAs *x509.CertPool
+ 
++	// LookupHook optionally specifies how non-Tailscale hostnames are resolved.
++	LookupHook dnscache.LookupHookFunc
++
+ 	// DERPAppName, if non-empty, is an opaque app name string to
+ 	// advertise to DERP servers for stats purposes.
+ 	DERPAppName string
+@@ -678,6 +694,7 @@ func NewConn(opts Options) (*Conn, error) {
+ 	c.derpActiveFunc = opts.derpActiveFunc()
+ 	c.idleFunc = opts.IdleFunc
+ 	c.testOnlyPacketListener = opts.TestOnlyPacketListener
++	c.packetListener = opts.PacketListener
+ 	c.onDERPRecv = opts.OnDERPRecv
+ 
+ 	// Set up publishers and subscribers. Subscribe calls must return before
+@@ -708,7 +725,7 @@ func NewConn(opts Options) (*Conn, error) {
+ 		}
+ 		newPortMapper, ok := portmappertype.HookNewPortMapper.GetOk()
+ 		if ok {
+-			c.portMapper = newPortMapper(portmapperLogf, opts.EventBus, opts.NetMon, disableUPnP, c.onlyTCP443.Load)
++			c.portMapper = newPortMapper(portmapperLogf, opts.EventBus, opts.NetMon, opts.SystemDialer, opts.PacketListener, disableUPnP, c.onlyTCP443.Load)
+ 		}
+ 		// If !ok, the HookNewPortMapper hook is not set (so feature/portmapper
+ 		// isn't linked), but the build tag to explicitly omit the portmapper
+@@ -719,6 +736,7 @@ func NewConn(opts Options) (*Conn, error) {
+ 	}
+ 
+ 	c.netMon = opts.NetMon
++	c.systemDialer = opts.SystemDialer
+ 	c.health = opts.HealthTracker
+ 	c.extraRootCAs = opts.ExtraRootCAs
+ 	c.derpAppName = opts.DERPAppName
+@@ -731,10 +749,12 @@ func NewConn(opts Options) (*Conn, error) {
+ 	c.netChecker = &netcheck.Client{
+ 		Logf:                logger.WithPrefix(c.logf, "netcheck: "),
+ 		NetMon:              c.netMon,
++		Dialer:              c.systemDialer,
+ 		SendPacket:          c.sendUDPNetcheck,
+ 		SkipExternalNetwork: inTest(),
+ 		PortMapper:          c.portMapper,
+ 		UseDNSCache:         true,
++		LookupHook:          opts.LookupHook,
+ 	}
+ 
+ 	c.metrics = registerMetrics(opts.Metrics)
+@@ -3897,6 +3917,18 @@ func (c *Conn) listenGroup(network string, port uint16) (_ []nettype.PacketConn,
+ 	} else {
+ 		ctx = sockstats.WithSockStats(ctx, sockstats.LabelMagicsockConnUDP6, c.logf)
+ 	}
++	if c.packetListener != nil {
++		addr := net.JoinHostPort("", fmt.Sprint(port))
++		pc, err := c.packetListener(ctx, network, addr)
++		if err != nil {
++			return nil, 0, err
++		}
++		pconn := nettype.MakePacketConn(pc)
++		if ap := netaddr.FromStdNetAddr(pc.LocalAddr()); ap.IsValid() {
++			return []nettype.PacketConn{pconn}, ap.Port(), nil
++		}
++		return []nettype.PacketConn{pconn}, port, nil
++	}
+ 	if c.testOnlyPacketListener != nil {
+ 		addr := net.JoinHostPort("", fmt.Sprint(port))
+ 		pconn, err := nettype.MakePacketListenerWithNetIP(c.testOnlyPacketListener).ListenPacket(ctx, network, addr)
+diff --git a/wgengine/magicsock/rebinding_conn.go b/wgengine/magicsock/rebinding_conn.go
+index 3296028..973b40e 100644
+--- a/wgengine/magicsock/rebinding_conn.go
++++ b/wgengine/magicsock/rebinding_conn.go
+@@ -198,7 +198,7 @@ func (c *RebindingUDPConn) LocalAddr() *net.UDPAddr {
+ }
+ 
+ func (c *RebindingUDPConn) localAddrLocked() *net.UDPAddr {
+-	return c.group.conns[0].LocalAddr().(*net.UDPAddr)
++	return net.UDPAddrFromAddrPort(netaddr.FromStdNetAddr(c.group.conns[0].LocalAddr()))
+ }
+ 
+ func (c *RebindingUDPConn) Close() error {
+diff --git a/wgengine/netstack/netstack.go b/wgengine/netstack/netstack.go
+index de27614..2e1e61f 100644
+--- a/wgengine/netstack/netstack.go
++++ b/wgengine/netstack/netstack.go
+@@ -1855,8 +1855,7 @@ func (ns *Impl) forwardTCP(getClient func(...tcpip.SettableSocketOption) *gonet.
+ 	if ns.forwardDialFunc != nil {
+ 		dialFunc = ns.forwardDialFunc
+ 	} else {
+-		var stdDialer net.Dialer
+-		dialFunc = stdDialer.DialContext
++		dialFunc = ns.dialer.SystemDial
+ 	}
+ 
+ 	// TODO: this is racy, dialing before we register our local address. See
+diff --git a/wgengine/userspace.go b/wgengine/userspace.go
+index 107f4c8..7d69b01 100644
+--- a/wgengine/userspace.go
++++ b/wgengine/userspace.go
+@@ -31,6 +31,7 @@ import (
+ 	"tailscale.com/ipn/ipnstate"
+ 	"tailscale.com/net/dns"
+ 	"tailscale.com/net/dns/resolver"
++	"tailscale.com/net/dnscache"
+ 	"tailscale.com/net/ipset"
+ 	"tailscale.com/net/netmon"
+ 	"tailscale.com/net/packet"
+@@ -213,6 +214,9 @@ type Config struct {
+ 	// If nil, a new Dialer is created.
+ 	Dialer *tsdial.Dialer
+ 
++	// LookupHook optionally specifies how non-Tailscale hostnames are resolved.
++	LookupHook dnscache.LookupHookFunc
++
+ 	// ExtraRootCAs, if non-nil, specifies additional trusted root CAs for TLS
+ 	// connections (e.g. DERP). Passed through to magicsock.
+ 	ExtraRootCAs *x509.CertPool
+@@ -338,6 +342,7 @@ func NewUserspaceEngine(logf logger.Logf, conf Config) (_ Engine, reterr error)
+ 	}
+ 	if conf.Dialer == nil {
+ 		conf.Dialer = &tsdial.Dialer{Logf: logf}
++		conf.Dialer.LookupHook = conf.LookupHook
+ 		if conf.EventBus != nil {
+ 			conf.Dialer.SetBus(conf.EventBus)
+ 		}
+@@ -436,8 +441,11 @@ func NewUserspaceEngine(logf logger.Logf, conf Config) (_ Engine, reterr error)
+ 		DERPActiveFunc: e.RequestStatus,
+ 		IdleFunc:       e.tundev.IdleDuration,
+ 		NetMon:         e.netMon,
++		SystemDialer:   conf.Dialer.SystemDial,
++		PacketListener: conf.Dialer.SystemPacketListen,
+ 		HealthTracker:  e.health,
+ 		ExtraRootCAs:   conf.ExtraRootCAs,
++		LookupHook:     conf.LookupHook,
+ 		DERPAppName:    conf.DERPAppName,
+ 		Metrics:        conf.Metrics,
+ 		ControlKnobs:   conf.ControlKnobs,
