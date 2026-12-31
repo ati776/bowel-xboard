@@ -96,7 +96,9 @@ See LICENSE in this folder. It comes with ABSOLUTELY NO WARRANTY.
 
 The Tailscale module is built from tailscale $TAILSCALE_VERSION under the
 BSD 3-Clause License. See LICENSE.tailscale in this folder. Bowel's hooks
-patch is in scripts/patches/tailscale-hooks.patch in bowel's source.
+patch is in scripts/patches/tailscale-hooks.patch in bowel's source; the
+core's Tailscale status API and state logging patch is in
+scripts/patches/mihomo-tailscale.patch.
 
 $1
 
@@ -141,6 +143,7 @@ build_patched_core() {
   cp -R "$qsrc/." "$work/quic"
   chmod -R u+w "$work"
   "$ROOT/scripts/prepare-tailscale.sh" "$work/tailscale" "$TAILSCALE_VERSION"
+  (cd "$work/mihomo" && git apply --whitespace=nowarn "$ROOT/scripts/patches/mihomo-tailscale.patch")
   connid="$work/quic/conn_id_manager.go"
   perl -0pi -e 's/func \(h \*connIDManager\) shouldUpdateConnID\(\) bool \{.*?\n\}\n/func (h *connIDManager) shouldUpdateConnID() bool {\n\treturn false\n}\n/s' "$connid"
   if cmp -s "$qsrc/conn_id_manager.go" "$connid"; then
@@ -176,6 +179,9 @@ source below with these changes, which mobile/android/build.sh makes:
   - quic-go's conn_id_manager.go: connIDManager.shouldUpdateConnID returns
     false, keeping the initial QUIC connection ID so Hysteria2 nodes whose
     servers stall after a connection ID change can connect;
+  - mihomo's built-in Tailscale outbound adds a /tailscale status API and
+    logs backend state changes (scripts/patches/mihomo-tailscale.patch), so
+    the app's Tailscale page shows login state and valid devices;
   - the built-in Tailscale module is built from tailscale $TAILSCALE_VERSION
     with bowel's hooks patch (scripts/patches/tailscale-hooks.patch), and is
     renamed to github.com/metacubex/tailscale so mihomo's adapter uses it.
@@ -212,10 +218,13 @@ build_patched_core
 echo "installed $DEST/$BIN"
 
 notices "bowel builds the mihomo binary from the pinned source as a separate
-program, with two changes:
+program, with these changes:
   - quic-go's connIDManager.shouldUpdateConnID returns false, keeping the
     initial QUIC connection ID so Hysteria2 nodes whose servers stall after a
     connection ID change can connect;
+  - mihomo's built-in Tailscale outbound adds a /tailscale status API and
+    logs backend state changes (scripts/patches/mihomo-tailscale.patch), so
+    the built-in Tailscale page shows login state and devices;
   - the built-in Tailscale module is built from tailscale $TAILSCALE_VERSION
     with bowel's hooks patch (scripts/patches/tailscale-hooks.patch), and is
     renamed to github.com/metacubex/tailscale so mihomo's adapter uses it."

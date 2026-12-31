@@ -1,0 +1,382 @@
+--- a/adapter/outbound/tailscale.go
++++ b/adapter/outbound/tailscale.go
+@@ -9,8 +9,10 @@
+ 	"net"
+ 	"net/netip"
+ 	"runtime"
++	"sort"
+ 	"strings"
+ 	"sync"
++	"sync/atomic"
+ 	"time"
+ 
+ 	"github.com/metacubex/mihomo/component/ca"
+@@ -25,6 +27,7 @@
+ 	"github.com/metacubex/tailscale/envknob"
+ 	"github.com/metacubex/tailscale/hostinfo"
+ 	"github.com/metacubex/tailscale/ipn"
++	"github.com/metacubex/tailscale/ipn/ipnstate"
+ 	"github.com/metacubex/tailscale/net/netmon"
+ 	"github.com/metacubex/tailscale/tailcfg"
+ 	"github.com/metacubex/tailscale/tsnet"
+@@ -46,7 +49,7 @@
+ 	backendInitCh   chan struct{}
+ 	backendInitErr  error
+ 
+-	serverStarted bool
++	serverStarted atomic.Bool
+ 
+ 	unregisterDNSResolver func()
+ }
+@@ -204,7 +207,7 @@
+ 			t.setBackendInitialized(err)
+ 			return
+ 		}
+-		t.serverStarted = true
++		t.serverStarted.Store(true)
+ 		ctx, cancel := context.WithTimeout(t.ctx, 30*time.Second)
+ 		defer cancel()
+ 		if err := t.applyPrefs(ctx); err != nil {
+@@ -238,6 +241,7 @@
+ 	defer watcher.Close()
+ 
+ 	backendInitialized := false
++	lastState := ipn.NoState
+ 	exitNodeNeedsStatus := tailscaleExitNodeNeedsStatus(t.option)
+ 	for {
+ 		n, err := watcher.Next()
+@@ -248,15 +252,16 @@
+ 		if n.State == nil {
+ 			continue
+ 		}
++		if *n.State != lastState {
++			lastState = *n.State
++			log.Infoln("[Tailscale](%s) backend state is %v", t.Name(), lastState)
++		}
+ 
+-		if *n.State != ipn.NoState && !backendInitialized {
++		if lastState != ipn.NoState && !backendInitialized {
+ 			t.setBackendInitialized(nil)
+ 			backendInitialized = true
+-			if !exitNodeNeedsStatus {
+-				return
+-			}
+ 		}
+-		if exitNodeNeedsStatus && *n.State == ipn.Running {
++		if exitNodeNeedsStatus && lastState == ipn.Running {
+ 			if err := t.applyExitNodePrefs(t.ctx); err != nil {
+ 				log.Warnln("[Tailscale](%s) set exit node failed: %v", t.Name(), err)
+ 			}
+@@ -478,6 +483,95 @@
+ 	return true
+ }
+ 
++// TailscaleStatus returns the node's backend state and every device in its
++// tailnet. A node that has not been started is reported as Stopped without
++// starting it.
++func (t *Tailscale) TailscaleStatus(ctx context.Context) (*TailscaleStatus, error) {
++	out := &TailscaleStatus{Name: t.Name(), BackendState: "Stopped", Peers: []TailscalePeer{}}
++	if !t.serverStarted.Load() {
++		return out, nil
++	}
++	lc, err := t.server.LocalClient()
++	if err != nil {
++		return out, err
++	}
++	st, err := lc.Status(ctx)
++	if err != nil {
++		return out, err
++	}
++	return tailscaleStatusFrom(st, t.Name()), nil
++}
++
++func tailscaleStatusFrom(st *ipnstate.Status, name string) *TailscaleStatus {
++	out := &TailscaleStatus{
++		Name:         name,
++		BackendState: st.BackendState,
++		AuthURL:      st.AuthURL,
++		Version:      st.Version,
++		Health:       append([]string(nil), st.Health...),
++		Peers:        make([]TailscalePeer, 0, len(st.Peer)),
++	}
++	if st.CurrentTailnet != nil {
++		out.MagicDNSSuffix = st.CurrentTailnet.MagicDNSSuffix
++		out.TailnetName = st.CurrentTailnet.Name
++	} else {
++		out.MagicDNSSuffix = st.MagicDNSSuffix
++	}
++	if st.Self != nil {
++		self := tailscalePeerFrom(st.Self, st.User, true)
++		if st.BackendState == "Running" {
++			self.Online = true
++		}
++		out.Self = &self
++	}
++	for _, p := range st.Peer {
++		if p == nil {
++			continue
++		}
++		out.Peers = append(out.Peers, tailscalePeerFrom(p, st.User, false))
++	}
++	sort.Slice(out.Peers, func(i, j int) bool {
++		a, b := out.Peers[i], out.Peers[j]
++		if a.Online != b.Online {
++			return a.Online
++		}
++		if a.Hostname != b.Hostname {
++			return a.Hostname < b.Hostname
++		}
++		return a.DNSName < b.DNSName
++	})
++	return out
++}
++
++func tailscalePeerFrom(p *ipnstate.PeerStatus, users map[tailcfg.UserID]tailcfg.UserProfile, self bool) TailscalePeer {
++	peer := TailscalePeer{
++		ID:             string(p.ID),
++		Hostname:       p.HostName,
++		DNSName:        strings.TrimSuffix(p.DNSName, "."),
++		OS:             p.OS,
++		IPs:            make([]string, 0, len(p.TailscaleIPs)),
++		Online:         p.Online,
++		ExitNode:       p.ExitNode,
++		ExitNodeOption: p.ExitNodeOption,
++		Self:           self,
++	}
++	for _, ip := range p.TailscaleIPs {
++		if ip.IsValid() {
++			peer.IPs = append(peer.IPs, ip.String())
++		}
++	}
++	if !p.LastSeen.IsZero() {
++		peer.LastSeen = p.LastSeen.UTC().Format(time.RFC3339)
++	}
++	if !p.LastHandshake.IsZero() {
++		peer.LastHandshake = p.LastHandshake.UTC().Format(time.RFC3339)
++	}
++	if u, ok := users[p.UserID]; ok {
++		peer.User = u.LoginName
++	}
++	return peer
++}
++
+ func (t *Tailscale) Close() error {
+ 	t.cancel()
+ 	if t.unregisterDNSResolver != nil {
+@@ -486,7 +580,7 @@
+ 	t.startOnce.Do(func() {
+ 		t.startErr = errors.New("tailscale outbound closed")
+ 	})
+-	if t.server != nil && t.serverStarted { // tsnet.Server.Close() must not be called before or concurrently with Start.
++	if t.server != nil && t.serverStarted.Load() { // tsnet.Server.Close() must not be called before or concurrently with Start.
+ 		return t.server.Close()
+ 	}
+ 	return nil
+--- /dev/null
++++ b/adapter/outbound/tailscale_status.go
+@@ -0,0 +1,56 @@
++package outbound
++
++import (
++	"context"
++
++	C "github.com/metacubex/mihomo/constant"
++)
++
++// TailscalePeer is one device in a tailnet, as the controller reports it.
++type TailscalePeer struct {
++	ID             string   `json:"id,omitempty"`
++	Hostname       string   `json:"hostname"`
++	DNSName        string   `json:"dnsName,omitempty"`
++	OS             string   `json:"os,omitempty"`
++	IPs            []string `json:"ips"`
++	Online         bool     `json:"online"`
++	LastSeen       string   `json:"lastSeen,omitempty"`
++	LastHandshake  string   `json:"lastHandshake,omitempty"`
++	ExitNode       bool     `json:"exitNode,omitempty"`
++	ExitNodeOption bool     `json:"exitNodeOption,omitempty"`
++	Self           bool     `json:"self,omitempty"`
++	User           string   `json:"user,omitempty"`
++}
++
++// TailscaleStatus is the state of one built-in Tailscale node, including
++// every device in its tailnet.
++type TailscaleStatus struct {
++	Name           string          `json:"name"`
++	BackendState   string          `json:"backendState"`
++	AuthURL        string          `json:"authUrl,omitempty"`
++	Version        string          `json:"version,omitempty"`
++	MagicDNSSuffix string          `json:"magicDNSSuffix,omitempty"`
++	TailnetName    string          `json:"tailnetName,omitempty"`
++	Health         []string        `json:"health,omitempty"`
++	Self           *TailscalePeer  `json:"self,omitempty"`
++	Peers          []TailscalePeer `json:"peers"`
++}
++
++// TailscaleStatusProvider is implemented by outbounds whose adapter has a
++// built-in Tailscale node.
++type TailscaleStatusProvider interface {
++	TailscaleStatus(ctx context.Context) (*TailscaleStatus, error)
++}
++
++// UnwrapProxyAdapter returns the adapter behind the wrappers the core puts
++// around every outbound (autoCloseProxyAdapter), for callers that need the
++// outbound's own methods through C.Proxy.Adapter().
++func UnwrapProxyAdapter(adapter C.ProxyAdapter) C.ProxyAdapter {
++	for {
++		wrapped, ok := adapter.(*autoCloseProxyAdapter)
++		if !ok {
++			return adapter
++		}
++		adapter = wrapped.ProxyAdapter
++	}
++}
+--- /dev/null
++++ b/adapter/outbound/tailscale_status_test.go
+@@ -0,0 +1,75 @@
++//go:build with_gvisor && !no_tailscale
++
++package outbound
++
++import (
++	"net/netip"
++	"testing"
++	"time"
++
++	"github.com/metacubex/tailscale/ipn/ipnstate"
++	"github.com/metacubex/tailscale/tailcfg"
++	"github.com/metacubex/tailscale/types/key"
++)
++
++func TestTailscaleStatusFrom(t *testing.T) {
++	seen := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
++	hs := seen.Add(-time.Minute)
++	st := &ipnstate.Status{
++		Version:        "1.106.8",
++		BackendState:   "Running",
++		TailscaleIPs:   []netip.Addr{netip.MustParseAddr("100.64.0.1")},
++		AuthURL:        "https://login.example/a",
++		Health:         []string{"warning"},
++		MagicDNSSuffix: "old.ts.net",
++		CurrentTailnet: &ipnstate.TailnetStatus{Name: "example.com", MagicDNSSuffix: "tail.example.com"},
++		User: map[tailcfg.UserID]tailcfg.UserProfile{
++			1: {LoginName: "me@example.com"},
++			2: {LoginName: "other@example.com"},
++		},
++		Self: &ipnstate.PeerStatus{
++			ID: "self-id", HostName: "laptop", DNSName: "laptop.tail.example.com.", OS: "windows",
++			TailscaleIPs: []netip.Addr{netip.MustParseAddr("100.64.0.1")}, UserID: 1,
++		},
++		Peer: map[key.NodePublic]*ipnstate.PeerStatus{
++			mustKey(t, 1): {ID: "off-id", HostName: "nas", DNSName: "nas.tail.example.com.", OS: "linux",
++				TailscaleIPs: []netip.Addr{netip.MustParseAddr("100.64.0.2")}, Online: false,
++				LastSeen: seen, LastHandshake: hs, UserID: 2, ExitNodeOption: true},
++			mustKey(t, 2): {ID: "on-id", HostName: "phone", DNSName: "phone.tail.example.com.", OS: "android",
++				TailscaleIPs: []netip.Addr{netip.MustParseAddr("100.64.0.3"), netip.MustParseAddr("fd7a:115c:a1e0::3")},
++				Online:       true, UserID: 2, ExitNode: true},
++		},
++	}
++	out := tailscaleStatusFrom(st, "Tailscale-net")
++	if out.Name != "Tailscale-net" || out.BackendState != "Running" || out.Version != "1.106.8" {
++		t.Fatalf("status %+v", out)
++	}
++	if out.AuthURL != st.AuthURL || out.TailnetName != "example.com" || out.MagicDNSSuffix != "tail.example.com" {
++		t.Errorf("meta %+v", out)
++	}
++	if out.Self == nil || !out.Self.Self || !out.Self.Online || out.Self.DNSName != "laptop.tail.example.com" || out.Self.User != "me@example.com" {
++		t.Errorf("self %+v", out.Self)
++	}
++	if out.Self == nil || len(out.Self.IPs) != 1 || out.Self.IPs[0] != "100.64.0.1" {
++		t.Errorf("self IPs %+v", out.Self)
++	}
++	if len(out.Peers) != 2 {
++		t.Fatalf("peers %+v", out.Peers)
++	}
++	// online peers first, then by hostname
++	if out.Peers[0].Hostname != "phone" || !out.Peers[0].Online || !out.Peers[0].ExitNode || out.Peers[0].Self {
++		t.Errorf("first peer %+v", out.Peers[0])
++	}
++	if len(out.Peers[0].IPs) != 2 || out.Peers[0].IPs[1] != "fd7a:115c:a1e0::3" {
++		t.Errorf("peer IPs %+v", out.Peers[0])
++	}
++	p := out.Peers[1]
++	if p.Hostname != "nas" || p.Online || p.LastSeen != "2026-12-25T08:00:00Z" || p.LastHandshake != "2026-12-25T07:59:00Z" || p.OS != "linux" || p.DNSName != "nas.tail.example.com" || p.User != "other@example.com" || !p.ExitNodeOption {
++		t.Errorf("offline peer %+v", p)
++	}
++}
++
++func mustKey(t *testing.T, _ byte) key.NodePublic {
++	t.Helper()
++	return key.NewNode().Public()
++}
+--- a/hub/route/server.go
++++ b/hub/route/server.go
+@@ -127,6 +127,7 @@
+ 		r.Get("/version", version)
+ 		r.Mount("/configs", configRouter())
+ 		r.Mount("/proxies", proxyRouter())
++		r.Mount("/tailscale", tailscaleRouter())
+ 		r.Mount("/group", groupRouter())
+ 		r.Mount("/rules", ruleRouter())
+ 		r.Mount("/connections", connectionRouter())
+--- /dev/null
++++ b/hub/route/tailscale.go
+@@ -0,0 +1,58 @@
++package route
++
++import (
++	"github.com/metacubex/mihomo/adapter/outbound"
++	"github.com/metacubex/mihomo/tunnel"
++
++	"github.com/metacubex/chi"
++	"github.com/metacubex/chi/render"
++	"github.com/metacubex/http"
++)
++
++func tailscaleRouter() http.Handler {
++	r := chi.NewRouter()
++	r.Get("/", getTailscaleStatus)
++	return r
++}
++
++// getTailscaleStatus reports one built-in Tailscale node and every device
++// in its tailnet. ?name= picks the outbound; without it the first one is
++// used.
++func getTailscaleStatus(w http.ResponseWriter, r *http.Request) {
++	name := r.URL.Query().Get("name")
++	proxies := tunnel.Proxies()
++	var provider outbound.TailscaleStatusProvider
++	if name != "" {
++		p, ok := proxies[name]
++		if !ok {
++			render.Status(r, http.StatusNotFound)
++			render.JSON(w, r, ErrNotFound)
++			return
++		}
++		provider, ok = outbound.UnwrapProxyAdapter(p.Adapter()).(outbound.TailscaleStatusProvider)
++		if !ok {
++			render.Status(r, http.StatusNotFound)
++			render.JSON(w, r, newError("not a Tailscale outbound"))
++			return
++		}
++	} else {
++		for _, p := range proxies {
++			if tp, ok := outbound.UnwrapProxyAdapter(p.Adapter()).(outbound.TailscaleStatusProvider); ok {
++				provider = tp
++				break
++			}
++		}
++		if provider == nil {
++			render.Status(r, http.StatusNotFound)
++			render.JSON(w, r, ErrNotFound)
++			return
++		}
++	}
++	st, err := provider.TailscaleStatus(r.Context())
++	if err != nil {
++		render.Status(r, http.StatusInternalServerError)
++		render.JSON(w, r, newError(err.Error()))
++		return
++	}
++	render.JSON(w, r, st)
++}

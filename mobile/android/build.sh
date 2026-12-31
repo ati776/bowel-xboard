@@ -51,6 +51,10 @@ cp -R "$quic_src/." "$patched_quic"
 chmod -R u+w "$patched_quic"
 "$here/../../scripts/prepare-tailscale.sh" "$patched_tailscale" "$TAILSCALE_VERSION"
 
+# The built-in Tailscale page asks the core for /tailscale and follows its
+# backend state log lines; keep both features mihomo does not ship.
+(cd "$patched" && git apply --whitespace=nowarn "$here/../../scripts/patches/mihomo-tailscale.patch")
+
 # Some Hysteria2 servers stop acknowledging packets after the client switches
 # to a new QUIC connection ID. Keep the initial connection ID so authentication
 # can finish on those servers.
